@@ -29,7 +29,7 @@ import { formatDate } from "../util/format";
 import { typeLabel } from "../util/kinds";
 import { compareTags, tagKey } from "../util/tags";
 import type { FileEntry, Tag } from "../types";
-import { FILE_MANAGER, ON_LINUX, os } from "../util/platform";
+import { FILE_MANAGER, NOT_MAC, os } from "../util/platform";
 
 /** Items shown per tag before "Show all". */
 const PREVIEW = 8;
@@ -89,7 +89,7 @@ export function TagsView() {
   useEffect(() => () => setViewEntries(paneTabs.getState().pane, []), [paneTabs]);
 
   const select = (e: React.MouseEvent | React.KeyboardEvent, entry: FileEntry) => {
-    if (e.metaKey || (ON_LINUX && e.ctrlKey)) {
+    if (e.metaKey || (NOT_MAC && e.ctrlKey)) {
       const next = new Set(selected);
       if (next.has(entry.path)) next.delete(entry.path);
       else next.add(entry.path);
@@ -160,7 +160,7 @@ export function TagsView() {
             e.preventDefault();
             select(e, entry);
             // Select, then preview, as the folder listing does. The Linux viewers show files only.
-            if (!e.repeat && !(ON_LINUX && entry.isDir)) spacePreview([entry.path]);
+            if (!e.repeat && !(NOT_MAC && entry.isDir)) spacePreview([entry.path]);
           } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
             e.preventDefault();
             const r = e.currentTarget.getBoundingClientRect();

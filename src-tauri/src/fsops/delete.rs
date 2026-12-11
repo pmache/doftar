@@ -24,14 +24,14 @@ pub(super) fn trash_one(path: &str) -> Result<Option<String>, String> {
 }
 
 /// The original path stored in a Recycle Bin `$I` record (format 1 or 2).
-#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn recycle_origin(record: &[u8]) -> Option<String> {
     let version = u64::from_le_bytes(record.get(..8)?.try_into().ok()?);
     let utf16: Vec<u16> = match version {
-        1 => record.get(24..24 + 520)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect(),
+        1 => record.get(24..24 + 520)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect(),
         2 => {
             let n = u32::from_le_bytes(record.get(24..28)?.try_into().ok()?) as usize;
-            record.get(28..28 + n * 2)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect()
+            record.get(28..28 + n * 2)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect()
         }
         _ => return None,
     };
@@ -244,6 +244,28 @@ pub(super) fn delete_permanently_sync(paths: &[String], ids: Option<&[Option<Str
 #[cfg(test)]
 mod tests {
     use super::keeps_history;
+
+    #[test]
+    fn reads_the_origin_from_a_recycle_bin_record() {
+        let path = r"C:\Users\a\note.txt";
+        let utf16: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let mut v2 = Vec::new();
+        v2.extend(2u64.to_le_bytes());
+        v2.extend(1234u64.to_le_bytes());
+        v2.extend(0u64.to_le_bytes());
+        v2.extend((utf16.len() as u32).to_le_bytes());
+        v2.extend(utf16.iter().flat_map(|c| c.to_le_bytes()));
+        assert_eq!(super::recycle_origin(&v2).as_deref(), Some(path));
+        let mut v1 = v2[..24].to_vec();
+        v1[0] = 1;
+        let mut fixed = vec![0u8; 520];
+        for (i, c) in utf16.iter().enumerate() {
+            fixed[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+        }
+        v1.extend(fixed);
+        assert_eq!(super::recycle_origin(&v1).as_deref(), Some(path));
+        assert_eq!(super::recycle_origin(b"short"), None);
+    }
     use std::path::Path;
 
     #[test]

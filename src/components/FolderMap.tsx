@@ -8,7 +8,7 @@ import { squarify } from "../util/squarify";
 import { formatSize } from "../util/format";
 import { dur } from "../util/motion";
 import { textScale } from "../util/textScale";
-import { ON_LINUX } from "../util/platform";
+import { NOT_MAC } from "../util/platform";
 import type { DiskMapNode, Rect } from "../types";
 
 /**
@@ -516,7 +516,7 @@ export function FolderMap(props: {
     const list = blocksRef.current;
     const cur = list.find((b) => b.key === focus) ?? null;
     // Check ⌘↑ (Ctrl+↑ on Linux) before the arrows, which would take it as plain ↑.
-    if (e.key === "Backspace" || e.key === "Escape" || (e.key === "ArrowUp" && (ON_LINUX ? e.ctrlKey : e.metaKey))) {
+    if (e.key === "Backspace" || e.key === "Escape" || (e.key === "ArrowUp" && (NOT_MAC ? e.ctrlKey : e.metaKey))) {
       e.preventDefault();
       void zoom(null);
     } else if (e.key.startsWith("Arrow")) {

@@ -141,6 +141,7 @@ pub(crate) fn rename_excl(from: &Path, to: &Path) -> std::io::Result<()> {
 /// `rename_excl` for volumes without RENAME_EXCL (some SMB, exFAT).
 /// Claim `to` first with a step that fails if `to` exists: a hard link for a file,
 /// an empty folder for a folder. A rename replaces only an empty folder.
+#[cfg_attr(windows, allow(dead_code))]
 pub(super) fn rename_claimed(from: &Path, to: &Path) -> std::io::Result<()> {
     let kind = fs::symlink_metadata(from)?.file_type();
     if kind.is_dir() {

@@ -3,7 +3,7 @@
  * How each feature behaves, the best way to use it, and what it won't do.
  * Every number here comes from the code. Change both together.
  */
-import { ON_LINUX, keys, os } from "./platform";
+import { NOT_MAC, keys, os } from "./platform";
 
 export interface HelpTopic {
   title: string;
@@ -13,7 +13,7 @@ export interface HelpTopic {
 }
 
 /** Items only the macOS app has. */
-const macOnly = <T>(items: T[]): T[] => (ON_LINUX ? [] : items);
+const macOnly = <T>(items: T[]): T[] => (NOT_MAC ? [] : items);
 
 /** Written with macOS keys; `HELP` shows them in this system's form. */
 const PAGES: { title: string; topics: HelpTopic[] }[] = [
@@ -330,7 +330,7 @@ const PAGES: { title: string; topics: HelpTopic[] }[] = [
         ],
         limits: [
           os("Saves JPEG, PNG, TIFF, HEIC, BMP and GIF, but not animated or multi-page images.", "Saves JPEG, PNG, TIFF, BMP and GIF, but not animated images. HEIC and HEIF can't be edited."),
-          ...(ON_LINUX ? ["Photo details such as camera and location aren't kept in the saved image."] : []),
+          ...(NOT_MAC ? ["Photo details such as camera and location aren't kept in the saved image."] : []),
           "A file changed by another app since you opened it isn't saved over.",
         ],
       },

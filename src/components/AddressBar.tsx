@@ -50,7 +50,7 @@ import { sameSearch, useSettings, type SavedSearch } from "../stores/settings";
 import { api } from "../ipc";
 import { formatSize, normalizePath } from "../util/format";
 import { useUI } from "../stores/ui";
-import { keys, ON_LINUX } from "../util/platform";
+import { keys, NOT_MAC, bridgePath } from "../util/platform";
 import { topOf, useHistory } from "../stores/history";
 import { useEditorChoices, useTerminalChoices } from "../stores/terminals";
 import { useDropHover } from "../stores/drag";
@@ -530,7 +530,7 @@ export function AddressBar() {
   }, []);
 
   const commitDraft = (typed = draft) => {
-    const raw = typed.trim();
+    const raw = bridgePath(typed.trim());
     setEditing(false);
     if (!raw || !currentPath) return;
     const home = info?.home;
@@ -771,7 +771,7 @@ export function AddressBar() {
           </button>
         )}
         {/* Content search needs Spotlight, so Linux matches names only. */}
-        {!ON_LINUX && canDeepSearch && search.trim() && (
+        {!NOT_MAC && canDeepSearch && search.trim() && (
           <button
             className="search-deep"
             role="checkbox"

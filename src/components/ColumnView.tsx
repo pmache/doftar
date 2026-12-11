@@ -6,7 +6,6 @@ import { GitBadge } from "./GitBadge";
 import { CloudMark } from "./CloudMark";
 import { FreshMark } from "./FreshMark";
 import { RenameInput } from "./DetailsView";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "../ipc";
 import { activateEntry } from "../actions";
 import { useAppData } from "../stores/appdata";
@@ -20,7 +19,7 @@ import { formatDate, formatSize } from "../util/format";
 import { sortEntries } from "../util/grouping";
 import { isFolder, typeLabel } from "../util/kinds";
 import type { FileEntry } from "../types";
-import { EXTERNAL_PATH } from "../util/platform";
+import { EXTERNAL_PATH, fileSrc } from "../util/platform";
 
 interface Props {
   dir: string;
@@ -281,7 +280,7 @@ function FileSummary({ entry }: { entry: FileEntry }) {
     const id = newThumbId();
     api
       .thumbnail(entry.path, SUMMARY_PX, id)
-      .then((file) => live && setPicture(convertFileSrc(file)))
+      .then((file) => live && setPicture(fileSrc(file)))
       .catch(() => {})
       .finally(() => (replied = true));
     return () => {

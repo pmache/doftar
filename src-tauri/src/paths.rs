@@ -15,7 +15,9 @@ use std::ffi::{OsStr, OsString};
 use crate::compat::OsStrExt;
 use std::path::{Path, PathBuf};
 
+#[cfg_attr(windows, allow(dead_code))]
 const BASE: u32 = 0xE000;
+#[cfg_attr(windows, allow(dead_code))]
 const TOP: u32 = BASE + 256;
 
 /// The path as a bridge string. Identity when it is already UTF-8.

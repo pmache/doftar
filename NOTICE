@@ -5,3 +5,8 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 It includes third-party software under its own licenses, listed with their
 full texts in THIRD_PARTY_NOTICES.md.
+
+Windows port
+This fork adds Windows support and widens the Linux packaging. Files changed
+for it are listed in the git history of this repository; see docs/WINDOWS.md.
+The original work remains Copyright 2026 Hasanul Banna Siam.

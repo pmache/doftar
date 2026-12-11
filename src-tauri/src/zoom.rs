@@ -11,6 +11,7 @@ use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow, Window};
 const OPEN: Duration = Duration::from_millis(240);
 #[cfg(target_os = "macos")]
 const CLOSE: Duration = Duration::from_millis(190);
+#[cfg_attr(windows, allow(dead_code))]
 const GLIDE: Duration = Duration::from_millis(260);
 /// Scale of the window at the start of a zoom in and the end of a zoom out.
 #[cfg(target_os = "macos")]
@@ -40,6 +41,7 @@ pub fn scale() -> f64 {
     })
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 pub fn slow(d: Duration) -> Duration {
     d.mul_f64(scale())
 }

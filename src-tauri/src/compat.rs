@@ -23,6 +23,7 @@ pub use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 pub use win::*;
 
 #[cfg(windows)]
+#[allow(dead_code)]
 mod win {
     use std::ffi::{OsStr, OsString};
     use std::os::windows::fs::MetadataExt as _;

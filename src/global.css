@@ -16,13 +16,13 @@ body {
    Without a scheme from the app theme, a dark system theme paints them dark
    inside the light app. Before the app sets data-theme, follow the system,
    like the meta in index.html. data-os is set in main.tsx. */
-:root[data-os="linux"] {
+:root[data-os] {
   color-scheme: light dark;
 }
-:root[data-os="linux"][data-theme="light"] {
+:root[data-os][data-theme="light"] {
   color-scheme: light;
 }
-:root[data-os="linux"][data-theme="dark"] {
+:root[data-os][data-theme="dark"] {
   color-scheme: dark;
 }
 
@@ -166,15 +166,20 @@ body {
   --menu-solid: #343844;
 }
 
+/* Windows: the system UI font. */
+:root[data-os="windows"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
 /* Linux: WebKitGTK draws a backdrop blur slowly and unevenly, so menus are solid there. */
-:root[data-os="linux"] {
+:root[data-os] {
   --menu-bg: #fcfcfc;
 }
-:root[data-os="linux"][data-theme="dark"] {
+:root[data-os][data-theme="dark"] {
   --menu-bg: #343844;
 }
-:root[data-os="linux"] .fui-MenuPopover,
-:root[data-os="linux"] .ctx-menu {
+:root[data-os] .fui-MenuPopover,
+:root[data-os] .ctx-menu {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

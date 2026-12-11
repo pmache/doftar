@@ -1,6 +1,5 @@
 import { memo, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   CheckmarkRegular,
   CopyRegular,
@@ -13,6 +12,7 @@ import {
 } from "@fluentui/react-icons";
 import type { MdNode } from "../types";
 import { highlight } from "./highlight";
+import { fileSrc } from "../util/platform";
 
 export type Target =
   | { kind: "anchor"; id: string }
@@ -150,7 +150,7 @@ function Picture({
   }
   return (
     <img
-      src={inline ? node.src : convertFileSrc((target as { path: string }).path)}
+      src={inline ? node.src : fileSrc((target as { path: string }).path)}
       alt={node.alt}
       title={node.title || undefined}
       width={node.width ?? undefined}

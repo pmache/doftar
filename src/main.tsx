@@ -9,7 +9,7 @@ import { applyMotionScale } from "./util/motion";
 import { startUiErrorLog } from "./util/uiErrors";
 import { PaneBoundary } from "./components/PaneBoundary";
 import { CaptionButtons } from "./components/CaptionButtons";
-import { ON_LINUX } from "./util/platform";
+import { NOT_MAC, ON_WINDOWS } from "./util/platform";
 import "./global.css";
 
 startUiErrorLog();
@@ -24,7 +24,7 @@ const PDF_LABEL = "pdf";
 const VIDEO_LABEL = "video";
 
 // Styles that differ on Linux key off this. See global.css.
-if (ON_LINUX) document.documentElement.dataset.os = "linux";
+if (NOT_MAC) document.documentElement.dataset.os = ON_WINDOWS ? "windows" : "linux";
 applyTextScale(useSettings.getState().textScale);
 void applyMotionScale();
 // Registered custom properties let the spring-loading ring sweep. Without them it shows whole.

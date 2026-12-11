@@ -6,7 +6,6 @@ import type {
   PointerEvent as ReactPointerEvent,
   RefObject,
 } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   DocumentErrorRegular,
   DocumentOnePageRegular,
@@ -24,7 +23,7 @@ import { readable } from "../util/readable";
 import type { FileEntry } from "../types";
 import type { RenderTask } from "pdfjs-dist";
 import type { PdfDocument } from "../util/pdf";
-import { ON_LINUX } from "../util/platform";
+import { NOT_MAC, fileSrc } from "../util/platform";
 import { EntryIcon, newThumbId } from "./FileIcon";
 import { MetadataRows, Row } from "./Dialogs";
 import { useItemInfo } from "../hooks/useItemInfo";
@@ -226,10 +225,10 @@ async function follow(href: string, docPath: string, stage: HTMLElement) {
 /** The reader draws text and data. Anything else is a picture: Quick Look on macOS, a thumbnail on Linux. */
 async function load(entry: FileEntry): Promise<Shown> {
   const { path, ext } = entry;
-  if (isPlayableVideo(ext)) return { kind: "video", src: convertFileSrc(path, "media") };
+  if (isPlayableVideo(ext)) return { kind: "video", src: fileSrc(path, "media") };
   // A PDF with a password, or still in the cloud, shows its picture below.
   if (fileKind(ext) === "pdf") {
-    if (ON_LINUX) {
+    if (NOT_MAC) {
       const shown = await loadPdfJs(path);
       if (shown) return shown;
     } else {
@@ -241,7 +240,7 @@ async function load(entry: FileEntry): Promise<Shown> {
     return { kind: "doc", doc: { path, ...(await api.readDocument(path)) } };
   }
   try {
-    return { kind: "picture", src: convertFileSrc(await api.thumbnail(path, PICTURE_PX)) };
+    return { kind: "picture", src: fileSrc(await api.thumbnail(path, PICTURE_PX)) };
   } catch {
     return { kind: "icon" };
   }
@@ -383,7 +382,7 @@ const PdfSheet = memo(function PdfSheet({
     let waiting = true;
     api
       .pdfPagePicture(path, index, px, id)
-      .then((file) => waiting && setSrc(convertFileSrc(file)))
+      .then((file) => waiting && setSrc(fileSrc(file)))
       .catch(() => {})
       .finally(() => {
         waiting = false;
@@ -495,7 +494,7 @@ function Preview({ entry }: { entry: FileEntry }) {
     let live = true;
     api
       .thumbnail(entry.path, ZOOMED_PICTURE_PX)
-      .then((file) => live && setSharp(convertFileSrc(file)))
+      .then((file) => live && setSharp(fileSrc(file)))
       .catch(() => live && setSharp(null));
     return () => {
       live = false;
@@ -618,7 +617,7 @@ function Preview({ entry }: { entry: FileEntry }) {
         )}
       </div>
       {audio && shown.kind !== "loading" && (
-        <audio key={entry.modifiedMs} className="pv-audio" src={convertFileSrc(entry.path, "media")} controls />
+        <audio key={entry.modifiedMs} className="pv-audio" src={fileSrc(entry.path, "media")} controls />
       )}
       <InfoDrawer key={entry.modifiedMs} entry={entry} />
     </>

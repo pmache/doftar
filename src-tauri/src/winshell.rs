@@ -137,8 +137,8 @@ pub fn apps_for(path: &str) -> Vec<AppInfo> {
     let p = crate::paths::real(path);
     let mut apps = Vec::new();
     if let Some(ext) = p.extension().map(|e| e.to_string_lossy().to_lowercase()) {
-        if let Some(exe) = assoc(&ext, ASSOCSTR_EXECUTABLE as i32).filter(|e| Path::new(e).is_file()) {
-            let name = assoc(&ext, ASSOCSTR_FRIENDLYAPPNAME as i32)
+        if let Some(exe) = assoc(&ext, ASSOCSTR_EXECUTABLE).filter(|e| Path::new(e).is_file()) {
+            let name = assoc(&ext, ASSOCSTR_FRIENDLYAPPNAME)
                 .unwrap_or_else(|| Path::new(&exe).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
             apps.push(AppInfo { name, path: crate::paths::encode(Path::new(&exe)), is_default: true });
         }

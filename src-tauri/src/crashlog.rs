@@ -96,8 +96,10 @@ fn recent_entries(log: &str) -> &str {
 fn os_version() -> String {
     #[cfg(target_os = "macos")]
     let raw = Command::new("/usr/bin/sw_vers").arg("-productVersion").output();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     let raw = Command::new("uname").arg("-srm").output();
+    #[cfg(windows)]
+    let raw = crate::proc::hide_window(Command::new("cmd").args(["/C", "ver"])).output();
     let v = raw
         .ok()
         .filter(|out| out.status.success())

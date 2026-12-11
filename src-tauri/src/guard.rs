@@ -28,7 +28,7 @@ const PROTECTED: &[&str] = &[
     "/var",
 ];
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const PROTECTED: &[&str] = &[
     "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/lost+found",
     "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/snap", "/srv",
@@ -40,7 +40,7 @@ const PROTECTED: &[&str] = &[
 const PROTECTED_TREES: &[&str] = &["/System", "/bin", "/dev", "/sbin", "/usr"];
 
 /// Everything inside these belongs to the system, not to a user.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const PROTECTED_TREES: &[&str] = &[
     "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/sbin",
     "/snap", "/sys", "/usr", "/var",
@@ -51,7 +51,7 @@ const PROTECTED_TREES: &[&str] = &[
 const OPEN_TREES: &[&str] = &["/usr/local"];
 
 /// Except these. /usr/local is user-installed software; /var/tmp holds user files.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const OPEN_TREES: &[&str] = &["/usr/local", "/var/tmp"];
 
 #[cfg(target_os = "macos")]
@@ -68,7 +68,7 @@ const HOME_FOLDERS: &[&str] = &[
     "Public",
 ];
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const HOME_FOLDERS: &[&str] = &[
     ".config", ".local", ".ssh", ".gnupg", "Desktop", "Documents", "Downloads",
     "Music", "Pictures", "Public", "Templates", "Videos", "snap",
@@ -98,8 +98,16 @@ fn key(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
+/// NTFS is case-insensitive. `canonicalize` adds a `\\?\` prefix; drop it and use "/".
+#[cfg(windows)]
+fn key(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
+    s.replace('\\', "/").trim_end_matches('/').to_lowercase()
+}
+
 /// Linux paths are case-sensitive.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn key(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
@@ -114,8 +122,14 @@ fn is_volume_root(real: &Path) -> bool {
     real.parent().map(key).as_deref() == Some("/volumes")
 }
 
+/// Drive roots have no name to resolve, so `resolve` already refuses them.
+#[cfg(windows)]
+fn is_volume_root(real: &Path) -> bool {
+    real.parent().is_none()
+}
+
 /// Volume roots sit under /mnt, /media/<user>, /run/media/<user> or /media itself.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn is_volume_root(real: &Path) -> bool {
     let Some(parent) = real.parent() else {
         return false;
@@ -133,6 +147,59 @@ fn is_volume_root(real: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Windows system locations, from the environment so another system drive works.
+#[cfg(windows)]
+fn windows_lists() -> (Vec<String>, Vec<String>) {
+    let env = |k: &str| std::env::var_os(k).map(|v| key(Path::new(&v)));
+    let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_lowercase();
+    let trees: Vec<String> = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
+        .iter()
+        .filter_map(|k| env(k))
+        .chain(["System Volume Information", "Recovery", "Boot", "$WinREAgent"].iter().map(|n| format!("{sys}/{}", n.to_lowercase())))
+        .collect();
+    let mut names: Vec<String> = ["Users", "$Recycle.Bin", "pagefile.sys", "hiberfil.sys", "swapfile.sys", "bootmgr", "Documents and Settings"]
+        .iter()
+        .map(|n| format!("{sys}/{}", n.to_lowercase()))
+        .collect();
+    names.extend(env("PUBLIC"));
+    (names, trees)
+}
+
+#[cfg(windows)]
+const HOME_FOLDERS: &[&str] = &[
+    ".ssh", ".gnupg", "AppData", "Contacts", "Desktop", "Documents", "Downloads", "Favorites", "Links",
+    "Music", "OneDrive", "Pictures", "Saved Games", "Searches", "Videos", "3D Objects",
+];
+
+#[cfg(windows)]
+fn protected_in(real: &Path, home: Option<&Path>) -> bool {
+    let k = key(real);
+    let (names, trees) = windows_lists();
+    if names.contains(&k) || trees.iter().any(|t| under(&k, t)) || is_volume_root(real) {
+        return true;
+    }
+    // Every other user's profile is off limits too.
+    if let Some(users) = std::env::var_os("SystemDrive").map(|d| format!("{}/users", key(Path::new(&d)))) {
+        if real.parent().map(key).as_deref() == Some(users.as_str()) {
+            return true;
+        }
+    }
+    if let Some(home) = home {
+        let home = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+        let hk = key(&home);
+        if hk == k || HOME_FOLDERS.iter().any(|f| format!("{hk}/{}", f.to_lowercase()) == k) {
+            return true;
+        }
+        if let Some(rel) = k.strip_prefix(&format!("{hk}/")) {
+            if HOME_TREES.iter().any(|t| under(rel, t)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
 fn protected_in(real: &Path, home: Option<&Path>) -> bool {
     let k = key(real);
     #[cfg(target_os = "macos")]

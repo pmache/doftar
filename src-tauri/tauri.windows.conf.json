@@ -1,0 +1,82 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost https://asset.localhost; img-src 'self' asset: http://asset.localhost https://asset.localhost data:; media-src 'self' asset: http://asset.localhost https://asset.localhost media: http://media.localhost https://media.localhost; font-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+      "assetProtocol": {
+        "scope": [
+          "$CACHE/com.doftar.app/**",
+          "[A-Za-z]:/**/*.[aA][aA][cC]",
+          "[A-Za-z]:/**/*.[aA][iI][fF]",
+          "[A-Za-z]:/**/*.[aA][iI][fF][fF]",
+          "[A-Za-z]:/**/*.[aA][vV][iI][fF]",
+          "[A-Za-z]:/**/*.[bB][mM][pP]",
+          "[A-Za-z]:/**/*.[fF][lL][aA][cC]",
+          "[A-Za-z]:/**/*.[gG][iI][fF]",
+          "[A-Za-z]:/**/*.[hH][eE][iI][cC]",
+          "[A-Za-z]:/**/*.[hH][eE][iI][fF]",
+          "[A-Za-z]:/**/*.[iI][cC][oO]",
+          "[A-Za-z]:/**/*.[jJ][pP][eE][gG]",
+          "[A-Za-z]:/**/*.[jJ][pP][gG]",
+          "[A-Za-z]:/**/*.[mM]4[aA]",
+          "[A-Za-z]:/**/*.[mM][44][vV]",
+          "[A-Za-z]:/**/*.[mM][oO][vV]",
+          "[A-Za-z]:/**/*.[mM][pP]3",
+          "[A-Za-z]:/**/*.[mM][pP][44]",
+          "[A-Za-z]:/**/*.[pP][dD][fF]",
+          "[A-Za-z]:/**/*.[pP][nN][gG]",
+          "[A-Za-z]:/**/*.[sS][vV][gG]",
+          "[A-Za-z]:/**/*.[tT][iI][fF]",
+          "[A-Za-z]:/**/*.[tT][iI][fF][fF]",
+          "[A-Za-z]:/**/*.[wW][aA][vV]",
+          "[A-Za-z]:/**/*.[wW][eE][bB][mM]",
+          "[A-Za-z]:/**/*.[wW][eE][bB][pP]",
+          "//**/*.[aA][aA][cC]",
+          "//**/*.[aA][iI][fF]",
+          "//**/*.[aA][iI][fF][fF]",
+          "//**/*.[aA][vV][iI][fF]",
+          "//**/*.[bB][mM][pP]",
+          "//**/*.[fF][lL][aA][cC]",
+          "//**/*.[gG][iI][fF]",
+          "//**/*.[hH][eE][iI][cC]",
+          "//**/*.[hH][eE][iI][fF]",
+          "//**/*.[iI][cC][oO]",
+          "//**/*.[jJ][pP][eE][gG]",
+          "//**/*.[jJ][pP][gG]",
+          "//**/*.[mM]4[aA]",
+          "//**/*.[mM][44][vV]",
+          "//**/*.[mM][oO][vV]",
+          "//**/*.[mM][pP]3",
+          "//**/*.[mM][pP][44]",
+          "//**/*.[pP][dD][fF]",
+          "//**/*.[pP][nN][gG]",
+          "//**/*.[sS][vV][gG]",
+          "//**/*.[tT][iI][fF]",
+          "//**/*.[tT][iI][fF][fF]",
+          "//**/*.[wW][aA][vV]",
+          "//**/*.[wW][eE][bB][mM]",
+          "//**/*.[wW][eE][bB][pP]"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "shortDescription": "A free, offline file manager with tabs, split view and built-in viewers for code, data and notebooks.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    }
+  }
+}

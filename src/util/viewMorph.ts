@@ -2,7 +2,7 @@ import { getPaneEntries } from "../actions";
 import { itemDomId } from "../hooks/useListNav";
 import { runTransition, setViewSwitcher } from "./transition";
 import { visibleRect } from "./itemRect";
-import { ON_LINUX } from "./platform";
+import { NOT_MAC } from "./platform";
 
 /**
  * A switch between List and Icons view carries each file icon from its row to its tile, and back.
@@ -139,5 +139,5 @@ function morphFlip(update: () => void) {
 }
 
 export function startViewMorph() {
-  setViewSwitcher(ON_LINUX ? morphFlip : morphNamed);
+  setViewSwitcher(NOT_MAC ? morphFlip : morphNamed);
 }

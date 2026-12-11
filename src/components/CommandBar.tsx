@@ -81,7 +81,7 @@ import {
   togglePreview,
 } from "../actions";
 import type { GroupBy, SortKey, ViewMode } from "../types";
-import { ariaKeys, keys, ON_LINUX } from "../util/platform";
+import { ariaKeys, keys, NOT_MAC } from "../util/platform";
 
 function CmdDivider() {
   return <span className="cmdiv" />;
@@ -767,7 +767,7 @@ export function CommandBar() {
       />
       <CmdDivider />
       {/* Linux has no system share sheet. */}
-      {!ON_LINUX && (
+      {!NOT_MAC && (
         <CmdButton
           label="Share"
           icon={<ShareIosRegular />}

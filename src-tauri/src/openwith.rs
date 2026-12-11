@@ -67,6 +67,7 @@ fn apps_for(path: &str) -> Vec<AppInfo> {
     plat::apps_for(path)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn sort_apps(apps: &mut [AppInfo]) {
     apps.sort_by(|a, b| {
         b.is_default

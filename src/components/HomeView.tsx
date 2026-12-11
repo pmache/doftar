@@ -31,7 +31,7 @@ import { formatDate, basename } from "../util/format";
 import { parentOf, usePaneStore, useTabs } from "../stores/tabs";
 import { useRovingFocus } from "../hooks/useRovingFocus";
 import type { FileEntry, RecentItem } from "../types";
-import { FILE_MANAGER, ON_LINUX, os } from "../util/platform";
+import { FILE_MANAGER, NOT_MAC, os } from "../util/platform";
 
 function toPseudoEntry(path: string, modifiedMs: number, isDir = false): FileEntry {
   const name = basename(path);
@@ -188,7 +188,7 @@ function homeMenu(entry: FileEntry, kind: "fav" | "recent", x: number, y: number
       },
     },
     { key: "d", dividerBefore: true },
-    ...(ON_LINUX ? [] : [{ key: "share", label: "Share", onSelect: () => shareItems([entry.path], { x, y, width: 1, height: 1 }) }]),
+    ...(NOT_MAC ? [] : [{ key: "share", label: "Share", onSelect: () => shareItems([entry.path], { x, y, width: 1, height: 1 }) }]),
     { key: "copy-path", label: "Copy as path", onSelect: () => copyAsPath([entry.path]) },
     { key: "props", label: "Properties", onSelect: () => ui.openProperties(entry) },
   ];
@@ -224,7 +224,7 @@ function InfoRow(props: {
           e.preventDefault();
           onSelect(entry.path);
           // Select, then preview, as the folder listing does. The Linux viewers show files only.
-          if (!e.repeat && !(ON_LINUX && entry.isDir)) spacePreview([entry.path]);
+          if (!e.repeat && !(NOT_MAC && entry.isDir)) spacePreview([entry.path]);
         } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
           e.preventDefault();
           const r = e.currentTarget.getBoundingClientRect();

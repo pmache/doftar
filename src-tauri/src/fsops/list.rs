@@ -180,6 +180,7 @@ pub struct SystemInfo {
     trash_dir: Option<String>,
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 pub(super) fn is_network_fs(fs_type: &str) -> bool {
     matches!(
         fs_type,

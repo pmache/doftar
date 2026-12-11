@@ -98,6 +98,7 @@ pub fn trash_dirs() -> Result<Vec<String>, String> {
         .collect())
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn remove_item(p: &Path) -> std::io::Result<()> {
     if fs::symlink_metadata(p)?.is_dir() {
         fs::remove_dir_all(p)
@@ -106,6 +107,7 @@ fn remove_item(p: &Path) -> std::io::Result<()> {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn remove_locked(p: &Path) -> std::io::Result<()> {
     retry_unlocked(p, || remove_item(p))
 }
@@ -141,6 +143,7 @@ pub(crate) fn retry_unlocked(
 /// The freedesktop `info/` sibling of a trash's `files/` dir. macOS has no info dir —
 /// `~/.Trash`'s parent's `info` would be a user folder — so there is none there.
 #[cfg(not(target_os = "macos"))]
+#[cfg_attr(windows, allow(dead_code))]
 fn info_dir_of(trash: &Path) -> Option<PathBuf> {
     trash.parent().map(|root| root.join("info"))
 }
@@ -154,6 +157,7 @@ fn info_dir_of(_trash: &Path) -> Option<PathBuf> {
 /// before moving the item in, so a just-written record's item may simply not have
 /// arrived yet — it is not an orphan.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code))]
 fn record_is_fresh(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .and_then(|m| m.modified())
@@ -162,6 +166,7 @@ fn record_is_fresh(path: &Path) -> bool {
         .is_some_and(|d| d < std::time::Duration::from_secs(2))
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn empty_dir(trash: &Path) -> Result<usize, String> {
     let info_dir = info_dir_of(trash);
     let rd = fs::read_dir(trash).map_err(|e| e.to_string())?;
