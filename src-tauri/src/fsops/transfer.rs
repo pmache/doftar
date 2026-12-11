@@ -45,8 +45,7 @@ pub(super) fn sweep_journals(dir: &Path) {
     for journal in rd.flatten() {
         let Some(pid) = journal.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
         // A live pid may be another Doftar that is still copying.
-        let alive = unsafe { libc::kill(pid, 0) } == 0
-            || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
+        let alive = crate::compat::pid_alive(pid as u32);
         if pid as u32 == std::process::id() || alive {
             continue;
         }
@@ -98,9 +97,15 @@ pub(super) fn claim_name(from: &Path, dest_dir: &Path, name: &OsStr, plain_dir: 
     }
 }
 
-/// Renames `from` to `to` in one step, only if nothing is at `to`.
+#[cfg(windows)]
 pub(crate) fn rename_excl(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
+    crate::compat::rename_noreplace(from, to)
+}
+
+/// Renames `from` to `to` in one step, only if nothing is at `to`.
+#[cfg(unix)]
+pub(crate) fn rename_excl(from: &Path, to: &Path) -> std::io::Result<()> {
+    use crate::compat::OsStrExt;
     let c = |p: &Path| {
         std::ffi::CString::new(p.as_os_str().as_bytes())
             .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))

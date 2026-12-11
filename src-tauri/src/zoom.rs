@@ -203,7 +203,7 @@ pub(crate) mod mac {
 
 /// Window motion on Linux: there is no AppKit animator, so the glide steps the frame along the
 /// GTK main loop. Wayland keeps window placement to the compositor, so there a glide resizes only.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) mod linux {
     use std::time::{Duration, Instant};
 
@@ -260,6 +260,20 @@ pub(crate) mod linux {
             }
         });
         true
+    }
+}
+
+/// Windows places windows wherever asked, and frames change instantly (no glide yet).
+#[cfg(windows)]
+pub(crate) mod linux {
+    use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
+
+    pub fn cannot_place() -> bool {
+        false
+    }
+
+    pub fn glide(_win: &WebviewWindow, _pos: PhysicalPosition<i32>, _size: PhysicalSize<u32>) -> bool {
+        false
     }
 }
 

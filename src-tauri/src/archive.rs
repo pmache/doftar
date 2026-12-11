@@ -246,7 +246,7 @@ fn have(prog: &str) -> bool {
                 let f = d.join(prog);
                 f.is_file()
                     && f.metadata().is_ok_and(|m| {
-                        use std::os::unix::fs::PermissionsExt;
+                        use crate::compat::PermissionsExt;
                         m.permissions().mode() & 0o111 != 0
                     })
             })
@@ -497,7 +497,7 @@ fn place_unique(from: &Path, dir: &Path, base: &str, ext: &str) -> std::io::Resu
 /// a name that is not UTF-8 must not come out as mojibake after an extract.
 /// Candidates follow `place_unique`/`unique_name`: the name, then "name (2)", "name (3)"…
 fn place_unique_os(from: &Path, dir: &Path, plain_dir: bool) -> std::io::Result<PathBuf> {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use crate::compat::{OsStrExt, OsStringExt};
     let full = from.file_name().unwrap_or(from.as_os_str());
     let bytes = full.as_bytes();
     // Where the extension starts, by split_ext's rules on bytes: an extension is text,
@@ -600,7 +600,7 @@ fn write_allowance(d: &Declared) -> u64 {
 }
 
 fn allocated_bytes(p: &Path) -> u64 {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     let Ok(meta) = fs::symlink_metadata(p) else { return 0 };
     let own = meta.blocks() * 512;
     if !meta.is_dir() {

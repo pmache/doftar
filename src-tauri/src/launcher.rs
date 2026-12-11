@@ -8,7 +8,7 @@
 #[cfg(target_os = "macos")]
 use std::fs;
 #[cfg(target_os = "macos")]
-use std::os::unix::fs::PermissionsExt;
+use crate::compat::PermissionsExt;
 #[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
 use std::process::Command;

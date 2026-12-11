@@ -48,8 +48,13 @@ percent-encoding = "2"
 
 # The split-view window glide (zoom.rs steps the frame along the GTK main loop) and the
 # Wayland check that keeps split view from growing a window it cannot place.
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_Time", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 # Linux thumbnail generation and preview-image conversion (raster formats only; HEIC stays unsupported).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp", "ico"] }
 # Linux folder watching (inotify). Replaces the macOS FSEvents implementation.

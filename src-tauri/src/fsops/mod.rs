@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
+use crate::compat::OsStrExt;
+use crate::compat::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
@@ -248,7 +248,7 @@ pub(crate) fn is_plain_dir(p: &Path) -> bool {
 /// the same stem/ext split as `split_ext` (an extension is text, so a non-text tail
 /// belongs to the stem).
 fn copy_candidate(name: &OsStr, n: usize, plain_dir: bool) -> OsString {
-    use std::os::unix::ffi::OsStringExt;
+    use crate::compat::OsStringExt;
     let bytes = name.as_bytes();
     if n == 0 {
         return OsString::from_vec(bytes.to_vec());
@@ -933,7 +933,7 @@ mod tests {
         assert_eq!(copy_candidate(OsStr::new("song.mp3"), 1, false), "song_copy_1.mp3");
         assert_eq!(copy_candidate(OsStr::new("a.b c"), 1, false), "a.b c_copy_1");
         // Raw bytes stay exact, suffix included.
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use crate::compat::{OsStrExt, OsStringExt};
         let raw = OsStr::from_bytes(b"bad\xffname.mp3");
         assert_eq!(
             copy_candidate(raw, 0, false).to_os_string(),
@@ -1038,7 +1038,7 @@ mod tests {
 
     #[test]
     fn a_partly_removed_original_keeps_its_only_complete_copy() {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::compat::PermissionsExt;
         let base = scratch("partial-move");
         let dest = base.join("dest");
         let src = base.join("tree");
@@ -1189,7 +1189,7 @@ mod tests {
         fs::create_dir_all(&dest1).unwrap();
         fs::create_dir_all(&dest2).unwrap();
         let job = jobs::detached();
-        use std::os::unix::ffi::OsStrExt;
+        use crate::compat::OsStrExt;
         let src = base.join(OsStr::from_bytes(b"raw\xffname.txt"));
         fs::write(&src, "x").unwrap();
 
@@ -1248,7 +1248,7 @@ mod linux_tests {
     /// job thread on `open`, where Cancel could not reach it.
     #[test]
     fn a_fifo_is_refused_not_waited_on() {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::compat::OsStrExt;
         let base = std::env::temp_dir().join(format!("doftar-copy-fifo-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("src")).unwrap();

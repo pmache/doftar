@@ -52,3 +52,15 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> std::io::Result<Output>
         std::thread::sleep(Duration::from_millis(25));
     }
 }
+
+/// Keeps a console program from flashing a window when the GUI app runs it on Windows.
+#[allow(unused_variables)]
+pub(crate) fn hide_window(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}

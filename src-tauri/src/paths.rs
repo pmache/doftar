@@ -4,14 +4,27 @@
 //! private-use char (U+E000..U+E0FF) when a path goes out, and back to the same
 //! byte when a path comes in. UTF-8 paths pass through unchanged.
 
+//!
+//! On Windows the bridge speaks POSIX-shaped paths so the webview code can keep
+//! treating "/" as the separator and a leading "/" as "absolute": `C:\a\b` goes
+//! out as `/C:/a/b`, a UNC path `\\srv\share\x` as `//srv/share/x`, and the bare
+//! root `/` stands for "This PC" (the list of drives).
+
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
+use crate::compat::OsStrExt;
 use std::path::{Path, PathBuf};
 
 const BASE: u32 = 0xE000;
 const TOP: u32 = BASE + 256;
 
 /// The path as a bridge string. Identity when it is already UTF-8.
+#[cfg(windows)]
+pub fn encode(p: &Path) -> String {
+    win::encode(p)
+}
+
+#[cfg(unix)]
 pub fn encode(p: &Path) -> String {
     let b = p.as_os_str().as_bytes();
     if let Ok(s) = std::str::from_utf8(b) {
@@ -44,6 +57,12 @@ pub fn encode(p: &Path) -> String {
     s
 }
 
+#[cfg(windows)]
+fn decode(s: &str) -> PathBuf {
+    win::decode(s)
+}
+
+#[cfg(unix)]
 fn decode(s: &str) -> PathBuf {
     // macOS file names are always UTF-8, so a private-use char there is a real one.
     if cfg!(target_os = "macos") || !s.chars().any(|c| (BASE..TOP).contains(&(c as u32))) {
@@ -126,4 +145,79 @@ impl Real for OsString {
 /// Harmless for any string without private-use chars.
 pub fn real<T: Real>(arg: T) -> PathBuf {
     arg.into_path()
+}
+
+/// The bridge form of Windows paths. Pure string work, so it is tested on every OS.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod win {
+    use std::path::{Path, PathBuf};
+
+    /// `C:\a\b` → `/C:/a/b`, `\\srv\share\x` → `//srv/share/x`. Verbatim prefixes go.
+    pub fn encode_str(native: &str) -> String {
+        let mut s = native;
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return format!("//{}", rest.replace('\\', "/"));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            s = rest;
+        }
+        if let Some(rest) = s.strip_prefix(r"\\") {
+            return format!("//{}", rest.replace('\\', "/"));
+        }
+        let b = s.as_bytes();
+        if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
+            let drive = (b[0] as char).to_ascii_uppercase();
+            let rest = s[2..].replace('\\', "/");
+            let rest = rest.trim_end_matches('/');
+            return format!("/{drive}:{rest}");
+        }
+        s.replace('\\', "/")
+    }
+
+    /// The inverse of `encode_str`. Native Windows strings pass through.
+    pub fn decode_str(s: &str) -> String {
+        if let Some(rest) = s.strip_prefix("//") {
+            return format!(r"\\{}", rest.replace('/', "\\"));
+        }
+        let b = s.as_bytes();
+        if b.len() >= 3 && b[0] == b'/' && b[2] == b':' && b[1].is_ascii_alphabetic() {
+            let drive = (b[1] as char).to_ascii_uppercase();
+            let rest = s[3..].replace('/', "\\");
+            return if rest.is_empty() { format!("{drive}:\\") } else { format!("{drive}:{rest}") };
+        }
+        if b.len() >= 2 && b[1] == b':' {
+            return s.replace('/', "\\");
+        }
+        s.to_string()
+    }
+
+    pub fn encode(p: &Path) -> String {
+        encode_str(&p.to_string_lossy())
+    }
+
+    pub fn decode(s: &str) -> PathBuf {
+        PathBuf::from(decode_str(s))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn round_trips() {
+            for (native, bridge) in [
+                (r"C:\", "/C:"),
+                (r"C:\Users\a b\x.txt", "/C:/Users/a b/x.txt"),
+                (r"\\srv\share\dir", "//srv/share/dir"),
+                (r"D:\ünï\Ω", "/D:/ünï/Ω"),
+            ] {
+                assert_eq!(encode_str(native), bridge);
+                assert_eq!(decode_str(bridge), native);
+            }
+            assert_eq!(encode_str(r"\\?\C:\x"), "/C:/x");
+            assert_eq!(encode_str(r"\\?\UNC\srv\s"), "//srv/s");
+            assert_eq!(decode_str("/"), "/");
+            assert_eq!(decode_str(r"C:\x"), r"C:\x");
+            assert_eq!(decode_str("c:/x/y"), r"c:\x\y");
+        }
+    }
 }

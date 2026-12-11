@@ -686,7 +686,7 @@ mod tests {
         // raw bytes is judged by its content, not declared unreadable. APFS refuses such names.
         #[cfg(not(target_os = "macos"))]
         {
-            use std::os::unix::ffi::OsStrExt;
+            use crate::compat::OsStrExt;
             let raw = dir.join(std::ffi::OsStr::from_bytes(b"r\xff.md"));
             fs::write(&raw, "hello").unwrap();
             assert!(tauri::async_runtime::block_on(is_text_file(crate::paths::encode(&raw))));

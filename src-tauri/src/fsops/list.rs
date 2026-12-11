@@ -110,6 +110,17 @@ pub async fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>,
 }
 
 pub(crate) fn list_dir_sync(path: &str, show_hidden: bool) -> Result<Vec<FileEntry>, String> {
+    // Windows has no single root: "/" is This PC, whose items are the drives.
+    #[cfg(windows)]
+    if path == "/" || path.is_empty() {
+        return Ok(crate::compat::drive_roots()
+            .into_iter()
+            .filter_map(|d| {
+                let meta = fs::metadata(&d).ok()?;
+                build_entry(&d, drive_name(&d), meta, true)
+            })
+            .collect());
+    }
     let dir = crate::paths::real(path);
     // `None` means use the per-entry path. That path also gives the error for unreadable folders.
     #[cfg(target_os = "macos")]
@@ -192,7 +203,7 @@ pub(crate) fn is_network_volume(path: &str) -> bool {
 /// The mount table, one line per string. Read as bytes and lossied per line: procfs
 /// passes a non-UTF-8 mount point's raw bytes through, and a single such mount must
 /// not blank out the whole table.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn mount_table() -> Vec<String> {
     fs::read("/proc/self/mounts")
         .map(|bytes| {
@@ -206,7 +217,7 @@ fn mount_table() -> Vec<String> {
 
 /// The fstype of the mount that holds `path`, from `/proc/self/mounts`.
 /// Linux `statfs` gives only a magic number; the mount table has the name.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn fstype_of(path: &str) -> Option<String> {
     let mounts = mount_table();
     let path = path.trim_end_matches('/');
@@ -226,13 +237,13 @@ fn fstype_of(path: &str) -> Option<String> {
     best.map(|(_, ty)| ty)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) fn is_network_volume(path: &str) -> bool {
     fstype_of(path).is_some_and(|ty| is_network_fs(&ty))
 }
 
 /// Filesystems that are kernel or container plumbing, not places a user keeps files.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const PSEUDO_FS: &[&str] = &[
     "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "mqueue", "hugetlbfs", "ramfs",
     "securityfs", "debugfs", "tracefs", "configfs", "pstore", "bpf", "cgroup", "cgroup2",
@@ -244,13 +255,44 @@ const PSEUDO_FS: &[&str] = &[
 /// session folders against these devices: a tmpfs is still a mounted device, and a
 /// missing entry would delete live previews. Volumes listing parses its own table, with
 /// stricter filters than this.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub(crate) fn is_network_volume(path: &str) -> bool {
+    let p = crate::paths::real(path);
+    if p.as_os_str().to_string_lossy().starts_with(r"\\") {
+        return true;
+    }
+    p.ancestors().last().is_some_and(|root| crate::compat::drive_type(root) == 4)
+}
+
+/// Windows mounts are its drives.
+#[cfg(windows)]
+pub(crate) fn mount_points() -> Vec<PathBuf> {
+    crate::compat::drive_roots()
+}
+
+/// "Local Disk (C:)", or the volume label in its place, as Explorer names drives.
+#[cfg(windows)]
+pub(crate) fn drive_name(root: &std::path::Path) -> String {
+    let letter = root.to_string_lossy().trim_end_matches('\\').to_string();
+    let label = crate::compat::volume_label(root).unwrap_or_else(|| {
+        match crate::compat::drive_type(root) {
+            2 => "USB Drive",
+            4 => "Network Drive",
+            5 => "CD Drive",
+            _ => "Local Disk",
+        }
+        .to_string()
+    });
+    format!("{label} ({letter})")
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn mount_points() -> Vec<PathBuf> {
     parse_mounts(&mount_table(), true)
 }
 
 /// Mount points of a mount table, plumbing excluded unless asked for.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn parse_mounts(table: &[String], everything: bool) -> Vec<PathBuf> {
     table
         .iter()
@@ -264,7 +306,7 @@ fn parse_mounts(table: &[String], everything: bool) -> Vec<PathBuf> {
 }
 
 /// The octal escapes procfs puts in a mount table field: space, tab and backslash.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn unescape_field(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -324,8 +366,8 @@ overlay /var/lib/docker/overlay2 overlay rw 0 0
 }
 
 pub(super) fn push_volume(v: &mut Vec<VolumeInfo>, path: &str, name: &str, ejectable: bool) {
-    let total = fs2::total_space(path).unwrap_or(0);
-    let free = fs2::available_space(path).unwrap_or(0);
+    let total = fs2::total_space(crate::paths::real(path)).unwrap_or(0);
+    let free = fs2::available_space(crate::paths::real(path)).unwrap_or(0);
     v.push(VolumeInfo {
         name: name.to_string(),
         path: path.to_string(),
@@ -372,9 +414,27 @@ fn volumes(home: &std::path::Path, root_dev: u64) -> (String, Vec<VolumeInfo>) {
     (root_name, volumes)
 }
 
+/// Every drive letter, system drive first. The root "/" is This PC, not a volume.
+#[cfg(windows)]
+fn volumes(_home: &std::path::Path, _root_dev: u64) -> (String, Vec<VolumeInfo>) {
+    let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_ascii_uppercase();
+    let mut drives = crate::compat::drive_roots();
+    drives.sort_by_key(|d| !d.to_string_lossy().to_ascii_uppercase().starts_with(&sys));
+    let mut volumes = Vec::new();
+    for d in drives {
+        let kind = crate::compat::drive_type(&d);
+        // Empty card readers and optical drives without a disc have no size; skip them.
+        if fs2::total_space(&d).unwrap_or(0) == 0 {
+            continue;
+        }
+        push_volume(&mut volumes, &crate::paths::encode(&d), &drive_name(&d), matches!(kind, 2 | 5));
+    }
+    ("This PC".to_string(), volumes)
+}
+
 /// Mount points worth showing as volumes: block devices under /media, /run/media or /mnt.
 /// Users see removable drives and extra mounts. Snap loop mounts and pseudo filesystems stay out.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn volumes(_home: &std::path::Path, root_dev: u64) -> (String, Vec<VolumeInfo>) {
     let mut volumes = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -411,6 +471,7 @@ pub fn system_info() -> SystemInfo {
     let root_dev = fs::metadata("/").map(|m| m.dev()).unwrap_or(0);
     let (root_name, volumes) = volumes(&home, root_dev);
     let mut all = Vec::with_capacity(volumes.len() + 1);
+    #[cfg(not(windows))]
     push_volume(&mut all, "/", &root_name, false);
     all.extend(volumes);
     SystemInfo {

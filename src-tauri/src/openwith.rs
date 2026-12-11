@@ -3,6 +3,12 @@ use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
+/// The desktop integration of this system: XDG on Linux, the shell API on Windows.
+#[cfg(target_os = "linux")]
+use linux as plat;
+#[cfg(windows)]
+use crate::winshell as plat;
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
@@ -58,7 +64,7 @@ fn apps_for(path: &str) -> Vec<AppInfo> {
 
 #[cfg(not(target_os = "macos"))]
 fn apps_for(path: &str) -> Vec<AppInfo> {
-    linux::apps_for(path)
+    plat::apps_for(path)
 }
 
 fn sort_apps(apps: &mut [AppInfo]) {
@@ -109,8 +115,10 @@ pub fn open_with(window: tauri::Window, paths: Vec<String>, app: String, allow_r
     let allow_run = allow_run.filter(|_| may_confirm(window.label()));
     #[cfg(target_os = "macos")]
     let is_app = is_app_bundle(&app);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     let is_app = app.ends_with(".desktop") && crate::paths::real(&app).is_file();
+    #[cfg(windows)]
+    let is_app = plat::is_app(&app);
     if !is_app {
         return Err(format!("\"{}\" isn't an application", app_name(&app)));
     }
@@ -121,7 +129,7 @@ pub fn open_with(window: tauri::Window, paths: Vec<String>, app: String, allow_r
         return Err(NEEDS_RUN_CONFIRMATION.to_string());
     }
     #[cfg(not(target_os = "macos"))]
-    return linux::open_with(&app, &paths);
+    return plat::open_with(&app, &paths);
     #[cfg(target_os = "macos")]
     {
         let status = Command::new("/usr/bin/open")
@@ -155,7 +163,7 @@ fn open_default(path: &Path, allow_run: Option<bool>) -> Result<(), String> {
         return Err(NEEDS_RUN_CONFIRMATION.to_string());
     }
     #[cfg(not(target_os = "macos"))]
-    return linux::open_default(path);
+    return plat::open_default(path);
     #[cfg(target_os = "macos")]
     {
         let status = Command::new("/usr/bin/open")
@@ -177,6 +185,9 @@ fn may_confirm(window: &str) -> bool {
 }
 
 /// Kinds that install or run when opened, whatever app is bound to them.
+#[cfg(windows)]
+use crate::winshell::RUNS_BY_KIND;
+#[cfg(not(windows))]
 const RUNS_BY_KIND: [&str; 11] = [
     "pkg", "mpkg", "prefpane", "saver", "workflow", "action", "shortcut", "mobileconfig",
     "terminal", "command", "tool",
@@ -238,9 +249,16 @@ fn runs_when_opened(path: &Path) -> bool {
     }
 }
 
+/// Windows runs a file by its kind, which `RUNS_BY_KIND` covers.
+#[cfg(windows)]
+fn is_executable_file(_path: &Path) -> bool {
+    false
+}
+
 /// `open` runs a regular file that has an execute bit. `path` is real.
+#[cfg(unix)]
 fn is_executable_file(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::compat::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
@@ -256,8 +274,12 @@ pub fn check_terminal(app: &str) -> Result<(), String> {
 #[cfg(not(target_os = "macos"))]
 pub fn check_terminal(app: &str) -> Result<(), String> {
     let id = app_name(app);
-    if TERMINALS.iter().any(|(_, name)| *name == app || id == app)
-        || (app.ends_with(".desktop") && crate::paths::real(app).is_file())
+    #[cfg(target_os = "linux")]
+    let is_app = app.ends_with(".desktop") && crate::paths::real(app).is_file();
+    #[cfg(windows)]
+    let is_app = app == "Terminal" || plat::is_app(app);
+    if TERMINALS.iter().any(|(tid, name)| *name == app || id == app || tid.eq_ignore_ascii_case(&id))
+        || is_app
     {
         Ok(())
     } else {
@@ -281,7 +303,7 @@ pub fn reveal_in_finder(paths: Vec<String>) -> Result<(), String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        linux::reveal(&paths)
+        plat::reveal(&paths)
     }
 }
 
@@ -301,8 +323,11 @@ const TERMINALS: [(&str, &str); 6] = [
     ("be.zenjoy.zentty", "Zentty"),
 ];
 
+#[cfg(windows)]
+pub(crate) use crate::winshell::TERMINALS;
+
 /// (.desktop id, menu name). Ids as installed under XDG applications folders.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) const TERMINALS: [(&str, &str); 16] = [
     ("org.gnome.Terminal", "Terminal"),
     ("gnome-terminal", "Terminal"),
@@ -337,8 +362,11 @@ const EDITORS: [&str; 10] = [
     "com.barebones.bbedit",
 ];
 
+#[cfg(windows)]
+use crate::winshell::EDITORS;
+
 /// .desktop ids of editors, in preference order.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const EDITORS: [&str; 14] = [
     "code",
     "code-insiders",
@@ -368,7 +396,7 @@ fn bundle_path(id: &str) -> Option<String> {
 
 #[cfg(not(target_os = "macos"))]
 fn bundle_path(id: &str) -> Option<String> {
-    linux::desktop_path(id)
+    plat::desktop_path(id)
 }
 
 fn installed_terminals() -> Vec<AppInfo> {
@@ -390,7 +418,7 @@ fn installed_editors() -> Vec<AppInfo> {
         .filter_map(|id| {
             let path = bundle_path(id)?;
             #[cfg(not(target_os = "macos"))]
-            let name = linux::desktop_name(&path).unwrap_or_else(|| app_name(&path));
+            let name = plat::desktop_name(&path).unwrap_or_else(|| app_name(&path));
             #[cfg(target_os = "macos")]
             let name = app_name(&path);
             Some(AppInfo {
@@ -412,12 +440,12 @@ pub async fn editor_apps() -> Result<Vec<AppInfo>, String> {
     crate::jobs::blocking(installed_editors).await
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) mod linux {
     use super::{app_name, sort_apps, AppInfo};
     #[cfg(test)]
     use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -878,7 +906,7 @@ pub(crate) mod linux {
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub async fn all_apps() -> Result<Vec<AppInfo>, String> {
-    crate::jobs::blocking(linux::all_apps).await
+    crate::jobs::blocking(plat::all_apps).await
 }
 
 /// macOS: the system chooser for an app bundle. Linux lists apps for an in-app chooser instead.
@@ -908,8 +936,8 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     use std::ffi::OsStr;
     #[cfg(not(target_os = "macos"))]
-    use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::compat::OsStrExt;
+    use crate::compat::PermissionsExt;
     #[cfg(not(target_os = "macos"))]
     use std::path::PathBuf;
 

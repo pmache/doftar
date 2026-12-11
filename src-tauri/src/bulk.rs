@@ -4,7 +4,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::os::fd::AsRawFd;
-use std::os::unix::ffi::OsStrExt;
+use crate::compat::OsStrExt;
 use std::path::Path;
 
 use crate::fsops::{build_entry_untagged, is_hidden_name, FileEntry};

@@ -26,6 +26,7 @@ mod netguard;
 mod notebook;
 mod npy;
 mod opened;
+mod compat;
 mod paths;
 mod openwith;
 mod pdf;
@@ -59,6 +60,8 @@ mod watcher;
 mod webview;
 mod weights;
 mod windows;
+#[cfg(windows)]
+mod winshell;
 mod zoom;
 
 use crate::lock::Locked;
