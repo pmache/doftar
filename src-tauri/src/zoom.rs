@@ -11,6 +11,7 @@ use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow, Window};
 const OPEN: Duration = Duration::from_millis(240);
 #[cfg(target_os = "macos")]
 const CLOSE: Duration = Duration::from_millis(190);
+#[cfg_attr(windows, allow(dead_code))]
 const GLIDE: Duration = Duration::from_millis(260);
 /// Scale of the window at the start of a zoom in and the end of a zoom out.
 #[cfg(target_os = "macos")]
@@ -40,6 +41,7 @@ pub fn scale() -> f64 {
     })
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 pub fn slow(d: Duration) -> Duration {
     d.mul_f64(scale())
 }
@@ -203,7 +205,7 @@ pub(crate) mod mac {
 
 /// Window motion on Linux: there is no AppKit animator, so the glide steps the frame along the
 /// GTK main loop. Wayland keeps window placement to the compositor, so there a glide resizes only.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) mod linux {
     use std::time::{Duration, Instant};
 
@@ -260,6 +262,20 @@ pub(crate) mod linux {
             }
         });
         true
+    }
+}
+
+/// Windows places windows wherever asked, and frames change instantly (no glide yet).
+#[cfg(windows)]
+pub(crate) mod linux {
+    use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
+
+    pub fn cannot_place() -> bool {
+        false
+    }
+
+    pub fn glide(_win: &WebviewWindow, _pos: PhysicalPosition<i32>, _size: PhysicalSize<u32>) -> bool {
+        false
     }
 }
 

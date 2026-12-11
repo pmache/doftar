@@ -231,7 +231,7 @@ mod tests {
         ];
         let count = clipboard_write_files(paths.clone());
         let read = clipboard_read_files();
-        use std::os::unix::fs::MetadataExt;
+        use crate::compat::MetadataExt;
         assert_eq!(read.paths.len(), paths.len());
         for (got, want) in read.paths.iter().zip(&paths) {
             assert_eq!(

@@ -4,7 +4,7 @@ use crate::jobs::{self, Job, Progress};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use crate::compat::MetadataExt;
 use std::path::{Path, PathBuf};
 use tauri::ipc::Channel;
 

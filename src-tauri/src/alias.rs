@@ -24,7 +24,7 @@ pub fn finder_info_is_alias(info: &[u8; 32]) -> bool {
 #[cfg(target_os = "macos")]
 pub fn is_alias_file(p: &Path) -> bool {
     use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     let Ok(c) = CString::new(p.as_os_str().as_bytes()) else { return false };
     let mut info = [0u8; 32];
     // SAFETY: `c` is a valid C string. The buffer size matches the size given.

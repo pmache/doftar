@@ -9,7 +9,7 @@ static STORE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn set_path(p: PathBuf) {
     // A store from an older build may be world-readable. Fix it now, not at the next save.
     if p.exists() {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::compat::PermissionsExt;
         let _ = fs::set_permissions(&p, fs::Permissions::from_mode(0o600));
     }
     *STORE_PATH.locked() = Some(p);
@@ -78,7 +78,7 @@ fn save_in_order(p: &Path, taken_at: f64, content: &str) -> Result<(), String> {
 /// Write `bytes` to a new file that only the owner can read (mode 0600). The store lists what the user opened and pinned.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
+    use crate::compat::OpenOptionsExt;
     let mut f = fs::OpenOptions::new()
         .write(true)
         .create(true)

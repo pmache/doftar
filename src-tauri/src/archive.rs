@@ -26,6 +26,7 @@ fn run_watched(
     job: &Job,
     mut watch: impl FnMut() -> Option<String>,
 ) -> Result<(), RunError> {
+    crate::proc::hide_window(&mut cmd);
     let mut child = cmd
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -94,9 +95,10 @@ fn fail(res: &mut OpResult, what: &Path, err: RunError) {
 /// The zip goes next to the first path: `Name.zip` for one item, `Archive.zip` for more.
 pub fn compress_sync(paths: &[String], job: &Job) -> OpResult {
     let mut res = OpResult::default();
-    let Some(first) = paths.first().map(Path::new) else {
+    let Some(first) = paths.first().map(crate::paths::real) else {
         return res;
     };
+    let first = first.as_path();
     let Some(dir) = first.parent() else {
         res.errors.push(format!("\"{}\": has no parent folder", label(first)));
         return res;
@@ -113,8 +115,16 @@ pub fn compress_sync(paths: &[String], job: &Job) -> OpResult {
         c.args(["-c", "-k", "--sequesterRsrc"]);
         c
     };
+    // Windows ships bsdtar as tar.exe; it writes zip files and stores the names it's given.
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = Command::new(windows_tar());
+        crate::proc::hide_window(&mut c);
+        c.args(["--format", "zip", "-c", "-f"]).arg(&partial).arg("--").current_dir(dir);
+        c
+    };
     // zip stores the names it's given, so it runs in `dir` and takes bare item names.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     let mut cmd = {
         // -y keeps symlinks as links instead of following them into the archive.
         let mut c = Command::new("zip");
@@ -166,13 +176,19 @@ pub fn compress_sync(paths: &[String], job: &Job) -> OpResult {
                 remove_any(&staging);
                 return res;
             }
-            let mut cp = Command::new("/bin/cp");
-            #[cfg(target_os = "macos")]
-            cp.arg("-cR");
-            #[cfg(not(target_os = "macos"))]
-            cp.arg("-aR");
-            cp.arg(&src).arg(&target);
-            if let Err(e) = run_cancellable(cp, job) {
+            #[cfg(windows)]
+            let copied: Result<(), RunError> = copy_tree(&src, &target, job);
+            #[cfg(unix)]
+            let copied = {
+                let mut cp = Command::new("/bin/cp");
+                #[cfg(target_os = "macos")]
+                cp.arg("-cR");
+                #[cfg(not(target_os = "macos"))]
+                cp.arg("-aR");
+                cp.arg(&src).arg(&target);
+                run_cancellable(cp, job)
+            };
+            if let Err(e) = copied {
                 remove_any(&staging);
                 match e {
                     RunError::Cancelled => res.cancelled = true,
@@ -229,12 +245,42 @@ const TAR_SUFFIXES: [&str; 15] = [
     ".7z", ".rar", ".iso", ".cab", ".xar", ".cpio", ".lzh", ".lha",
 ];
 
+/// Windows 10 and later ship libarchive's bsdtar as `System32\tar.exe`. It reads
+/// zip and every TAR_SUFFIXES format, and writes zip.
+#[cfg(windows)]
+fn windows_tar() -> &'static str {
+    static TAR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAR.get_or_init(|| {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let p = Path::new(&sys).join("System32").join("tar.exe");
+        if p.is_file() { p.to_string_lossy().into_owned() } else { "tar.exe".into() }
+    })
+}
+
+/// Copies a file or folder tree for the staging folder. Links are not followed.
+#[cfg(windows)]
+fn copy_tree(src: &Path, dst: &Path, job: &Job) -> Result<(), RunError> {
+    if job.cancelled() {
+        return Err(RunError::Cancelled);
+    }
+    let meta = fs::symlink_metadata(src).map_err(|e| RunError::Failed(e.to_string()))?;
+    if meta.is_dir() {
+        fs::create_dir(dst).map_err(|e| RunError::Failed(e.to_string()))?;
+        for e in fs::read_dir(src).map_err(|e| RunError::Failed(e.to_string()))?.flatten() {
+            copy_tree(&e.path(), &dst.join(e.file_name()), job)?;
+        }
+        Ok(())
+    } else {
+        fs::copy(src, dst).map(|_| ()).map_err(|e| RunError::Failed(e.to_string()))
+    }
+}
+
 /// What GNU tar reads. The rest of TAR_SUFFIXES needs libarchive.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const TAR_CORE: [&str; 7] = [".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".tar"];
 
 /// True once per run when `prog` is on PATH.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn have(prog: &str) -> bool {
     use std::sync::Mutex;
     static CACHE: Mutex<Option<std::collections::HashMap<String, bool>>> = Mutex::new(None);
@@ -246,7 +292,7 @@ fn have(prog: &str) -> bool {
                 let f = d.join(prog);
                 f.is_file()
                     && f.metadata().is_ok_and(|m| {
-                        use std::os::unix::fs::PermissionsExt;
+                        use crate::compat::PermissionsExt;
                         m.permissions().mode() & 0o111 != 0
                     })
             })
@@ -262,7 +308,11 @@ fn tar_tool(name: &str) -> Option<&'static str> {
     {
         TAR_SUFFIXES.iter().any(|s| n.ends_with(s)).then_some("/usr/bin/tar")
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        (n.ends_with(".zip") || TAR_SUFFIXES.iter().any(|s| n.ends_with(s))).then(windows_tar)
+    }
+    #[cfg(target_os = "linux")]
     {
         if TAR_CORE.iter().any(|s| n.ends_with(s)) {
             Some("/usr/bin/tar")
@@ -281,7 +331,9 @@ const UNZIP: &str = if cfg!(target_os = "macos") { "/usr/bin/unzip" } else { "un
 pub fn is_extractable(name: &str) -> bool {
     let n = name.to_lowercase();
     if n.ends_with(".zip") {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        return true;
+        #[cfg(target_os = "linux")]
         return have("unzip");
         #[cfg(target_os = "macos")]
         return true;
@@ -294,8 +346,11 @@ pub fn archive_extractable(name: String) -> bool {
     is_extractable(&name)
 }
 
+/// A name that is absolute or climbs out: `/x`, `../x`, and on any system the
+/// Windows forms `\\x`, `..\\x` and `C:x`, since bsdtar on Windows honours them.
 fn escapes_destination(entry: &str) -> bool {
-    entry.starts_with('/') || entry.split('/').any(|part| part == "..")
+    let drive = entry.as_bytes().get(1) == Some(&b':') && entry.as_bytes()[0].is_ascii_alphabetic();
+    entry.starts_with('/') || entry.starts_with('\\') || drive || entry.split(['/', '\\']).any(|part| part == "..")
 }
 
 /// Remove a leading "./" and a trailing "/". Fold the case, because APFS ignores case by default.
@@ -325,7 +380,7 @@ fn writes_through_symlink(names: &[&str], is_link: &[bool]) -> bool {
 }
 
 fn listing(cmd: &mut Command) -> Option<String> {
-    match cmd.output() {
+    match crate::proc::hide_window(cmd).output() {
         Ok(out) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).into_owned()),
         _ => None,
     }
@@ -333,7 +388,8 @@ fn listing(cmd: &mut Command) -> Option<String> {
 
 /// The long listing marks symlinks with `l`. A listing that fails or does not match the names is unsafe.
 fn lists_escaping_entries(archive: &Path, name: &str) -> bool {
-    let zip = name.to_lowercase().ends_with(".zip");
+    // Windows lists zip files with bsdtar like any other archive.
+    let zip = !cfg!(windows) && name.to_lowercase().ends_with(".zip");
     let (names, long) = if zip {
         (
             listing(Command::new(UNZIP).arg("-Z1").arg(archive)),
@@ -497,7 +553,7 @@ fn place_unique(from: &Path, dir: &Path, base: &str, ext: &str) -> std::io::Resu
 /// a name that is not UTF-8 must not come out as mojibake after an extract.
 /// Candidates follow `place_unique`/`unique_name`: the name, then "name (2)", "name (3)"…
 fn place_unique_os(from: &Path, dir: &Path, plain_dir: bool) -> std::io::Result<PathBuf> {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use crate::compat::{OsStrExt, OsStringExt};
     let full = from.file_name().unwrap_or(from.as_os_str());
     let bytes = full.as_bytes();
     // Where the extension starts, by split_ext's rules on bytes: an extension is text,
@@ -574,7 +630,7 @@ fn parse_tar_listing(out: &str) -> Option<Declared> {
 }
 
 fn declared_size(archive: &Path, name: &str) -> Option<Declared> {
-    let zip = name.to_lowercase().ends_with(".zip");
+    let zip = !cfg!(windows) && name.to_lowercase().ends_with(".zip");
     let out = if zip {
         Command::new(UNZIP).arg("-Zt").arg(archive).output()
     } else {
@@ -600,7 +656,7 @@ fn write_allowance(d: &Declared) -> u64 {
 }
 
 fn allocated_bytes(p: &Path) -> u64 {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     let Ok(meta) = fs::symlink_metadata(p) else { return 0 };
     let own = meta.blocks() * 512;
     if !meta.is_dir() {
@@ -650,7 +706,7 @@ pub fn extract_sync(path: &str, job: &Job) -> OpResult {
         return res;
     }
     // Check entry names first. A crafted archive can name a path outside the folder.
-    let zip = name.to_lowercase().ends_with(".zip");
+    let zip = !cfg!(windows) && name.to_lowercase().ends_with(".zip");
     if lists_escaping_entries(&(archive), &name) {
         remove_any(&tmp);
         res.errors.push(format!("\"{name}\": contains paths outside its own folder, so it wasn't extracted"));
@@ -702,12 +758,14 @@ pub fn extract_sync(path: &str, job: &Job) -> OpResult {
         }
         #[cfg(not(target_os = "macos"))]
         {
+            // Only Linux gets here: Windows extracts zip files with bsdtar below.
             cmd = Command::new("unzip");
             cmd.arg("-q").arg(&archive).arg("-d").arg(&tmp);
         }
     } else {
         // is_extractable already vetted the name, so tar_tool cannot fail here.
         cmd = Command::new(tar_tool(&name).unwrap());
+        crate::proc::hide_window(&mut cmd);
         cmd.arg("-xf").arg(&archive).arg("-C").arg(&tmp);
     }
     if let Err(e) = run_watched(cmd, job, watch) {
@@ -1028,6 +1086,9 @@ mod tests {
         assert!(escapes_destination("../evil"));
         assert!(escapes_destination("a/../../evil"));
         assert!(escapes_destination("/etc/passwd"));
+        assert!(escapes_destination("..\\evil"));
+        assert!(escapes_destination("C:\\Windows\\x"));
+        assert!(escapes_destination("\\\\srv\\share"));
         assert!(!escapes_destination("folder/file..txt"));
         assert!(!escapes_destination("a/b/c.txt"));
     }

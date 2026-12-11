@@ -18,7 +18,7 @@ import { useItemInfo } from "../hooks/useItemInfo";
 import { formatDuration, formatFps, isMedia, useMedia, useMediaOf } from "../stores/media";
 import { clearAppCache, copyText, getViewEntries, openWithOther, pickApp, renameMany, selectMatching, setAppearance, setTag, transfer, typedPath } from "../actions";
 import { nameMatcher } from "../util/itemFilter";
-import { ON_LINUX, os } from "../util/platform";
+import { NOT_MAC, os } from "../util/platform";
 import { rankNames, splitDraft, tabComplete } from "../util/pathComplete";
 import { visitBonus } from "../util/palette";
 import { useAppData } from "../stores/appdata";
@@ -515,7 +515,7 @@ function ShortcutsDialog() {
   const close = useCallback(() => setOpen(false), [setOpen]);
   const { primaryRef, dialogRef } = useDialogKeys(close, close);
   // On Linux, start on the keyboard style the user picked for the window buttons.
-  const [windows, setWindows] = useState(ON_LINUX && useSettings.getState().windowButtons === "windows");
+  const [windows, setWindows] = useState(NOT_MAC && useSettings.getState().windowButtons === "windows");
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div
@@ -1084,7 +1084,7 @@ function SettingsDialog() {
             <Seg label="Text size" value={s.textScale} options={TEXT_SIZES} onPick={(textScale) => s.set({ textScale })} />
           </Row>
           {/* Linux uses the window manager's own buttons, so there is nothing to style. */}
-          {!ON_LINUX && (
+          {!NOT_MAC && (
             <Row label="Window buttons">
               <Seg
                 label="Window buttons"
@@ -1140,7 +1140,7 @@ function SettingsDialog() {
           <Check k="showHidden" label="Show hidden files" />
           <Check k="showCheckboxes" label="Show selection checkboxes" />
           <Check k="gridItemInfo" label="Show each file's size in Icons view" />
-          {!ON_LINUX && <Check k="searchContents" label="Search inside files, not only names" />}
+          {!NOT_MAC && <Check k="searchContents" label="Search inside files, not only names" />}
           <Check k="columnStats" label="Show min, max and missing counts in data tables" />
           <Check k="swipeNavigation" label="Swipe with two fingers to go back and forward" />
           <Check

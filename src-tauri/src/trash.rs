@@ -1,4 +1,4 @@
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ pub(crate) fn user_trash() -> Result<PathBuf, String> {
 }
 
 /// freedesktop trash: $XDG_DATA_HOME/Trash/files, defaulting to ~/.local/share.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) fn user_trash() -> Result<PathBuf, String> {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -33,9 +33,28 @@ pub(crate) fn volume_roots() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+/// The Recycle Bin of the system drive: `C:\$Recycle.Bin\<user SID>`. Items in it
+/// are named `$R…` with a `$I…` record next to each that holds the original path.
+#[cfg(windows)]
+pub(crate) fn user_trash() -> Result<PathBuf, String> {
+    let sid = crate::compat::user_sid().ok_or("can't find the Recycle Bin")?;
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    Ok(PathBuf::from(format!("{drive}\\")).join("$Recycle.Bin").join(sid))
+}
+
+/// Every other drive, each of which keeps its own Recycle Bin.
+#[cfg(windows)]
+pub(crate) fn volume_roots() -> Vec<PathBuf> {
+    let sys = user_trash().ok().and_then(|t| t.ancestors().last().map(Path::to_path_buf));
+    crate::compat::drive_roots()
+        .into_iter()
+        .filter(|r| Some(r) != sys.as_ref() && matches!(crate::compat::drive_type(r), 2 | 3))
+        .collect()
+}
+
 /// Mount points that can hold a per-user .Trash-$uid folder.
 /// Ubuntu mounts at /media/<user>/<vol> and /run/media/<user>/<vol>; /mnt is flat.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) fn volume_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for base in ["/media", "/run/media"] {
@@ -55,12 +74,15 @@ pub(crate) fn volume_roots() -> Vec<PathBuf> {
 
 fn all_trashes() -> Result<Vec<PathBuf>, String> {
     let mut dirs = vec![user_trash()?];
+    #[cfg(unix)]
     let uid = unsafe { libc::getuid() };
     for vol in volume_roots() {
         #[cfg(target_os = "macos")]
         let t = vol.join(".Trashes").join(uid.to_string());
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
         let t = vol.join(format!(".Trash-{uid}/files"));
+        #[cfg(windows)]
+        let t = vol.join("$Recycle.Bin").join(crate::compat::user_sid().unwrap_or_default());
         if t.is_dir() {
             dirs.push(t);
         }
@@ -72,10 +94,11 @@ fn all_trashes() -> Result<Vec<PathBuf>, String> {
 pub fn trash_dirs() -> Result<Vec<String>, String> {
     Ok(all_trashes()?
         .into_iter()
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|p| crate::paths::encode(&p))
         .collect())
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn remove_item(p: &Path) -> std::io::Result<()> {
     if fs::symlink_metadata(p)?.is_dir() {
         fs::remove_dir_all(p)
@@ -84,6 +107,7 @@ fn remove_item(p: &Path) -> std::io::Result<()> {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn remove_locked(p: &Path) -> std::io::Result<()> {
     retry_unlocked(p, || remove_item(p))
 }
@@ -119,6 +143,7 @@ pub(crate) fn retry_unlocked(
 /// The freedesktop `info/` sibling of a trash's `files/` dir. macOS has no info dir —
 /// `~/.Trash`'s parent's `info` would be a user folder — so there is none there.
 #[cfg(not(target_os = "macos"))]
+#[cfg_attr(windows, allow(dead_code))]
 fn info_dir_of(trash: &Path) -> Option<PathBuf> {
     trash.parent().map(|root| root.join("info"))
 }
@@ -132,6 +157,7 @@ fn info_dir_of(_trash: &Path) -> Option<PathBuf> {
 /// before moving the item in, so a just-written record's item may simply not have
 /// arrived yet — it is not an orphan.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code))]
 fn record_is_fresh(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .and_then(|m| m.modified())
@@ -140,6 +166,7 @@ fn record_is_fresh(path: &Path) -> bool {
         .is_some_and(|d| d < std::time::Duration::from_secs(2))
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn empty_dir(trash: &Path) -> Result<usize, String> {
     let info_dir = info_dir_of(trash);
     let rd = fs::read_dir(trash).map_err(|e| e.to_string())?;
@@ -168,7 +195,7 @@ fn empty_dir(trash: &Path) -> Result<usize, String> {
     // ago belongs to an item still being moved in — leave it alone.
     if let Some(info) = info_dir.as_ref() {
         if let Ok(rd) = fs::read_dir(info) {
-            use std::os::unix::ffi::OsStrExt;
+            use crate::compat::OsStrExt;
             for item in rd.flatten() {
                 let name = item.file_name();
                 let Some(stem) = name.as_bytes().strip_suffix(b".trashinfo") else {
@@ -201,6 +228,22 @@ pub async fn empty_trash() -> Result<usize, String> {
     crate::jobs::blocking(empty_trash_sync).await?
 }
 
+/// The shell empties every Recycle Bin at once and updates Explorer's icon.
+#[cfg(windows)]
+fn empty_trash_sync() -> Result<usize, String> {
+    use windows_sys::Win32::UI::Shell::{SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND};
+    let count: usize = all_trashes()?
+        .iter()
+        .filter_map(|d| fs::read_dir(d).ok())
+        .map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("$R")).count())
+        .sum();
+    // SAFETY: null window and null root mean "all drives, no UI".
+    let hr = unsafe { SHEmptyRecycleBinW(std::ptr::null_mut(), std::ptr::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND) };
+    // S_OK, or E_UNEXPECTED when the bin was already empty.
+    if hr == 0 || hr as u32 == 0x8000_FFFF { Ok(count) } else { Err(format!("Couldn't empty the Recycle Bin (0x{:08X})", hr as u32)) }
+}
+
+#[cfg(unix)]
 fn empty_trash_sync() -> Result<usize, String> {
     let mut removed = 0;
     let mut errors = Vec::new();
@@ -227,6 +270,13 @@ fn ejectable_volume(path: &str) -> Result<(), String> {
     use std::path::Component;
     // Only what `volumes()` offers an eject button for: /Volumes on macOS, udisks2/GIO
     // mounts under /media and /run/media on Linux (fsops/list.rs).
+    #[cfg(windows)]
+    let under_root = {
+        let r = crate::compat::drive_roots();
+        r.iter().any(|d| d == &p || d.as_os_str().to_string_lossy().trim_end_matches('\\') == p.as_os_str().to_string_lossy())
+            && matches!(crate::compat::drive_type(&p), 2 | 5)
+    };
+    #[cfg(not(windows))]
     let under_root = if cfg!(target_os = "macos") {
         p.starts_with("/Volumes") && p != crate::paths::real("/Volumes")
     } else {
@@ -322,9 +372,27 @@ fn eject(path: &Path) -> Result<(), String> {
     Err(if msg.is_empty() { "diskutil eject failed".to_string() } else { msg })
 }
 
+/// Windows ejects a removable drive through the shell's Eject verb, as Explorer does.
+#[cfg(windows)]
+fn eject(path: &Path) -> Result<(), String> {
+    let drive = path.to_string_lossy().trim_end_matches('\\').to_string();
+    let script = format!(
+        "(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{}').InvokeVerb('Eject')",
+        drive.replace('\'', "''")
+    );
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    crate::proc::hide_window(&mut cmd);
+    match crate::proc::run(&mut cmd, std::time::Duration::from_secs(60)) {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// `gio mount -u` unmounts udisks2/GIO mounts (USB sticks under /media, /run/media).
 /// `umount` covers the rest when the user may unmount it.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn eject(path: &Path) -> Result<(), String> {
     let mut last = String::new();
     for (prog, args) in [
@@ -440,7 +508,7 @@ mod tests {
     /// Sets a file's times to the epoch, well past the orphan sweep's freshness window.
     #[cfg(not(target_os = "macos"))]
     fn backdate(path: &Path) {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::compat::OsStrExt;
         let old = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         let times = [old, old];
         let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };

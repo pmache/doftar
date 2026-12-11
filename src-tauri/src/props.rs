@@ -2,9 +2,10 @@ use crate::jobs::{job_key, Cancels, JobKey};
 use crate::tags::Tag;
 use serde::Serialize;
 use std::collections::HashSet;
+#[cfg(unix)]
 use std::ffi::CStr;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use crate::compat::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -38,6 +39,7 @@ fn ms(secs: i64, nanos: i64) -> u64 {
 }
 
 // item_info runs concurrently (multi-select Properties). The non-_r variants return shared static storage.
+#[cfg(unix)]
 fn user_name(uid: u32) -> String {
     let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
     let mut buf = vec![0u8; 4096];
@@ -51,6 +53,7 @@ fn user_name(uid: u32) -> String {
     unsafe { CStr::from_ptr(pw.pw_name).to_string_lossy().into_owned() }
 }
 
+#[cfg(unix)]
 fn group_name(gid: u32) -> String {
     let mut gr: libc::group = unsafe { std::mem::zeroed() };
     let mut buf = vec![0u8; 4096];
@@ -84,8 +87,14 @@ pub fn item_info(path: String) -> Result<ItemInfo, String> {
         size: if meta.is_dir() { 0 } else { meta.len() },
         size_on_disk: meta.blocks() * 512,
         mode: meta.mode() & 0o7777,
+        #[cfg(unix)]
         owner: user_name(meta.uid()),
+        #[cfg(windows)]
+        owner: crate::compat::owner_name(&p),
+        #[cfg(unix)]
         group: group_name(meta.gid()),
+        #[cfg(windows)]
+        group: String::new(),
         created_ms: created,
         modified_ms: ms(meta.mtime(), meta.mtime_nsec()),
         accessed_ms: ms(meta.atime(), meta.atime_nsec()),

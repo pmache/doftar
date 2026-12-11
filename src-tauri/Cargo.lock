@@ -1168,6 +1168,7 @@ dependencies = [
  "tauri-plugin-drag",
  "tauri-plugin-opener",
  "trash",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

@@ -1,6 +1,6 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { fileSrc } from "./platform";
 
 /**
  * pdf.js draws PDFs in the webview itself, so the viewer window and the preview bar work
@@ -29,7 +29,7 @@ export type PasswordAsk = (ask: (password: string) => void, wrong: boolean) => v
  */
 export function openDoc(path: string, onPassword?: PasswordAsk): pdfjs.PDFDocumentLoadingTask {
   const params = {
-    url: convertFileSrc(path),
+    url: fileSrc(path),
     // CJK text needs the packed cmaps, font-substituted PDFs the standard fonts, and
     // JPEG2000 images the wasm decoders (served or copied by vite.config.ts).
     cMapUrl: `${import.meta.env.BASE_URL}cmaps/`,

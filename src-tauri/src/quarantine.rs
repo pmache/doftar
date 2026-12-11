@@ -1,15 +1,18 @@
 //! The `com.apple.quarantine` mark that Gatekeeper checks, and the download origin that browsers record next to it.
 //! Doftar keeps the mark on files it unpacks from a marked archive. Gatekeeper then checks them on first run, as after Finder.
 
+#[cfg(target_os = "macos")]
 use std::ffi::CString;
 #[cfg(target_os = "macos")]
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
+#[cfg(target_os = "macos")]
+use crate::compat::OsStrExt;
 use std::path::Path;
 
 const QUARANTINE: &str = "com.apple.quarantine";
 const WHERE_FROMS: &str = "com.apple.metadata:kMDItemWhereFroms";
 
+#[cfg(target_os = "macos")]
 fn cstr(path: &Path) -> Option<CString> {
     CString::new(path.as_os_str().as_bytes()).ok()
 }
@@ -45,29 +48,10 @@ pub fn read_xattr(path: &Path, name: &str) -> Option<Vec<u8>> {
 
 /// Raw value of extended attribute `name` on `path` itself. Does not follow a symlink.
 /// Linux xattrs need a `user.`/`trusted.`/`security.`/`system.` prefix, so the
-/// `com.apple.*` names used on macOS read as `None` here.
+/// `com.apple.*` names used on macOS read as `None` here (and on Windows).
 #[cfg(not(target_os = "macos"))]
 pub fn read_xattr(path: &Path, name: &str) -> Option<Vec<u8>> {
-    let p = cstr(path)?;
-    let n = CString::new(name).ok()?;
-    let len = unsafe { libc::lgetxattr(p.as_ptr(), n.as_ptr(), std::ptr::null_mut(), 0) };
-    if len < 0 {
-        return None;
-    }
-    let mut buf = vec![0u8; len as usize];
-    let got = unsafe {
-        libc::lgetxattr(
-            p.as_ptr(),
-            n.as_ptr(),
-            buf.as_mut_ptr() as *mut libc::c_void,
-            buf.len(),
-        )
-    };
-    if got < 0 {
-        return None;
-    }
-    buf.truncate(got as usize);
-    Some(buf)
+    crate::compat::xattr::get(path, name).ok().flatten()
 }
 
 #[cfg(target_os = "macos")]
@@ -91,19 +75,7 @@ fn write_xattr(path: &Path, name: &str, value: &[u8]) -> bool {
 #[cfg(not(target_os = "macos"))]
 #[allow(dead_code)] // apply_tree, its only caller, does nothing on Linux
 fn write_xattr(path: &Path, name: &str, value: &[u8]) -> bool {
-    let (Some(p), Ok(n)) = (cstr(path), CString::new(name)) else {
-        return false;
-    };
-    let rc = unsafe {
-        libc::lsetxattr(
-            p.as_ptr(),
-            n.as_ptr(),
-            value.as_ptr() as *const libc::c_void,
-            value.len(),
-            0,
-        )
-    };
-    rc == 0
+    crate::compat::xattr::set(path, name, value).is_ok()
 }
 
 pub fn read(path: &Path) -> Option<Vec<u8>> {

@@ -180,7 +180,7 @@ pub async fn link_skill(skill: String, place: String) -> Result<(), String> {
             return Err(format!("A skill named \"{}\" is already there.", name.to_string_lossy()));
         }
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        std::os::unix::fs::symlink(&skill, &link).map_err(|e| e.to_string())
+        crate::compat::symlink(&skill, &link).map_err(|e| e.to_string())
     })
     .await?
 }

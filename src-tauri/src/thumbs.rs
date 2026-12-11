@@ -4,7 +4,7 @@ use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::os::unix::fs::MetadataExt;
+use crate::compat::MetadataExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1565,7 +1565,7 @@ mod linux_tests {
     #[test]
     fn a_name_that_is_not_utf8_still_gets_a_thumbnail() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
+        use crate::compat::OsStrExt;
         let dir = scratch("nonutf8");
         let cache = dir.join("cache");
         let src = dir.join(OsStr::from_bytes(b"pic\xff.png"));

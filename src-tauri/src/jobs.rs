@@ -122,7 +122,7 @@ impl Step {
 /// Volume and file number of `p`, not of a symlink target. APFS and HFS+ never reuse them.
 /// It is a string because JS numbers cannot hold every 64-bit value.
 pub fn file_id(p: &Path) -> Option<String> {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     std::fs::symlink_metadata(p)
         .ok()
         .map(|m| format!("{}:{}", m.dev(), m.ino()))
@@ -130,7 +130,7 @@ pub fn file_id(p: &Path) -> Option<String> {
 
 /// `file_id`, size and modified time to the nanosecond. Any save or replace changes it.
 pub fn revision(m: &std::fs::Metadata) -> String {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     format!("{}:{}:{}:{}.{}", m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec())
 }
 
@@ -420,7 +420,7 @@ fn tree_bytes(job: &Job, path: &Path) -> u64 {
 /// items coming from other volumes need more room than that folder's volume has.
 // shortcut: a same-volume copy counts as free (an APFS clone). On exFAT it is a full copy and is not checked. Check all copies there if it comes up.
 pub fn start_scan(job: &JobGuard, paths: Vec<String>, space_on: Option<&Path>) {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     if paths.is_empty() {
         return;
     }

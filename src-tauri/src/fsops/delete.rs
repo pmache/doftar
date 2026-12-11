@@ -23,6 +23,49 @@ pub(super) fn trash_one(path: &str) -> Result<Option<String>, String> {
     Ok(resulting.and_then(|u| u.path()).map(|p| p.to_string()))
 }
 
+/// The original path stored in a Recycle Bin `$I` record (format 1 or 2).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn recycle_origin(record: &[u8]) -> Option<String> {
+    let version = u64::from_le_bytes(record.get(..8)?.try_into().ok()?);
+    let utf16: Vec<u16> = match version {
+        1 => record.get(24..24 + 520)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect(),
+        2 => {
+            let n = u32::from_le_bytes(record.get(24..28)?.try_into().ok()?) as usize;
+            record.get(28..28 + n * 2)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect()
+        }
+        _ => return None,
+    };
+    let end = utf16.iter().position(|&c| c == 0).unwrap_or(utf16.len());
+    Some(String::from_utf16_lossy(&utf16[..end]))
+}
+
+/// The Recycle Bin keeps `$R<id>` (the item) beside `$I<id>` (where it came from).
+/// The newest record naming `src` on its drive tells where it landed.
+#[cfg(windows)]
+fn find_trashed(src: &Path, canon: Option<&Path>) -> Option<String> {
+    let root = src.ancestors().last()?;
+    let bin = root.join("$Recycle.Bin").join(crate::compat::user_sid()?);
+    let want = |o: &str| {
+        let o = Path::new(o);
+        o == src || canon.is_some_and(|c| c == o || c.to_string_lossy().trim_start_matches(r"\\?\") == o.to_string_lossy())
+    };
+    fs::read_dir(&bin)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let id = name.strip_prefix("$I")?;
+            let origin = recycle_origin(&fs::read(e.path()).ok()?)?;
+            if !want(&origin) {
+                return None;
+            }
+            let at = e.metadata().ok()?.modified().ok()?;
+            Some((at, bin.join(format!("$R{id}"))))
+        })
+        .max_by_key(|(t, _)| *t)
+        .map(|(_, t)| crate::paths::encode(&t))
+}
+
 pub(super) const NO_TRASH: &str = "its volume doesn't have a Trash";
 
 #[cfg(not(target_os = "macos"))]
@@ -37,7 +80,7 @@ pub(super) fn trash_one(path: &str) -> Result<Option<String>, String> {
 }
 
 /// `%XX` decoding for the `Path=` line of a `.trashinfo` file.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -58,7 +101,7 @@ fn unescape(s: &str) -> String {
 
 /// The freedesktop trash records each item's origin in `info/<name>.trashinfo`.
 /// The newest record naming `src` (or its canonical form) tells where it landed.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn find_trashed(src: &Path, canon: Option<&Path>) -> Option<String> {
     let uid = unsafe { libc::getuid() };
     let mut infos = Vec::new();
@@ -201,6 +244,28 @@ pub(super) fn delete_permanently_sync(paths: &[String], ids: Option<&[Option<Str
 #[cfg(test)]
 mod tests {
     use super::keeps_history;
+
+    #[test]
+    fn reads_the_origin_from_a_recycle_bin_record() {
+        let path = r"C:\Users\a\note.txt";
+        let utf16: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let mut v2 = Vec::new();
+        v2.extend(2u64.to_le_bytes());
+        v2.extend(1234u64.to_le_bytes());
+        v2.extend(0u64.to_le_bytes());
+        v2.extend((utf16.len() as u32).to_le_bytes());
+        v2.extend(utf16.iter().flat_map(|c| c.to_le_bytes()));
+        assert_eq!(super::recycle_origin(&v2).as_deref(), Some(path));
+        let mut v1 = v2[..24].to_vec();
+        v1[0] = 1;
+        let mut fixed = vec![0u8; 520];
+        for (i, c) in utf16.iter().enumerate() {
+            fixed[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+        }
+        v1.extend(fixed);
+        assert_eq!(super::recycle_origin(&v1).as_deref(), Some(path));
+        assert_eq!(super::recycle_origin(b"short"), None);
+    }
     use std::path::Path;
 
     #[test]

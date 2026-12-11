@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use crate::compat::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -874,7 +874,7 @@ mod tests {
 
     #[test]
     fn counts_the_folders_it_cannot_read() {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::compat::PermissionsExt;
         let base = std::env::temp_dir().join(format!("wf-disk-locked-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("open/locked")).unwrap();

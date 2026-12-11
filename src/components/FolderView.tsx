@@ -76,7 +76,7 @@ import {
   toggleFavoriteEntry,
   uninstallApps,
 } from "../actions";
-import { FILE_MANAGER, keys, ON_LINUX } from "../util/platform";
+import { FILE_MANAGER, keys, NOT_MAC } from "../util/platform";
 import type { FileEntry, SortKey } from "../types";
 import { isFolder, isSheet } from "../util/kinds";
 import { openReaderFromListing } from "../viewerFlight";
@@ -281,7 +281,7 @@ export function FolderView({
         <div className="content empty-state">
           <h2>Can't open the Trash</h2>
           <p>{error}</p>
-          {!ON_LINUX && (
+          {!NOT_MAC && (
             <>
               <p className="hint">
                 macOS only lets apps read the Trash with Full Disk Access. Turn on
@@ -300,7 +300,7 @@ export function FolderView({
       <div className="content empty-state">
         <h2>Can't open this folder</h2>
         <p>{error}</p>
-        {!ON_LINUX && (
+        {!NOT_MAC && (
           <p className="hint">
             If this is a protected folder (Desktop, Documents, Downloads…),
             grant access in System Settings → Privacy &amp; Security → Files and
@@ -573,7 +573,7 @@ async function openRowMenu(x: number, y: number, entry: FileEntry) {
       { key: "cut", label: keys("Cut (⌘X)"), icon: <CutRegular />, onSelect: () => cutSelection() },
       { key: "copy", label: keys("Copy (⌘C)"), icon: <CopyRegular />, onSelect: () => copySelection() },
       { key: "rename", label: multi ? "Rename… (F2)" : "Rename (F2)", icon: <EditRegular />, onSelect: () => startRename() },
-      ...(ON_LINUX ? [] : [{ key: "share", label: "Share", icon: <ShareIosRegular />, onSelect: () => shareItems(targets, pointAt(x, y)) }]),
+      ...(NOT_MAC ? [] : [{ key: "share", label: "Share", icon: <ShareIosRegular />, onSelect: () => shareItems(targets, pointAt(x, y)) }]),
       { key: "delete", label: keys("Move to Trash (⌘⌫)"), icon: <DeleteRegular />, danger: true, onSelect: () => deleteSelection(false) },
     ];
     const inTrash = isTrashDir(parentOf(entry.path));
@@ -584,7 +584,7 @@ async function openRowMenu(x: number, y: number, entry: FileEntry) {
         tabs.search.trim() !== "") ||
       cur.location.kind === "tags" ||
       cur.location.kind === "screenshots" ||
-      (!ON_LINUX && tagFilterActive(cur.tagFilter) && cur.tagFilter.deep);
+      (!NOT_MAC && tagFilterActive(cur.tagFilter) && cur.tagFilter.deep);
     const chosen = new Set(targets);
     const shown = getViewEntries().filter((e) => chosen.has(e.path));
     const items: MenuItemSpec[] = [
@@ -763,7 +763,7 @@ async function openRowMenu(x: number, y: number, entry: FileEntry) {
         icon: <InfoRegular />,
         onSelect: () => ui.openProperties(multi ? shown : entry),
       },
-      ...(!ON_LINUX && isInstalledApp(entry)
+      ...(!NOT_MAC && isInstalledApp(entry)
         ? [
             {
               key: "uninstall",

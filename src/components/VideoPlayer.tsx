@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { MusicNote2Regular, NextRegular, PreviousRegular } from "@fluentui/react-icons";
 import { api } from "../ipc";
 import { extOf, isPlayableAudio } from "../util/kinds";
 import { logUiError } from "../util/uiErrors";
 import { CaptionButtons } from "./CaptionButtons";
+import { fileSrc } from "../util/platform";
 
 const win = getCurrentWindow();
 const SKIP_S = 5;
@@ -70,7 +70,7 @@ export function VideoPlayer() {
     let live = true;
     api
       .thumbnail(path, ART_PX)
-      .then((t) => live && setArt(convertFileSrc(t)))
+      .then((t) => live && setArt(fileSrc(t)))
       .catch(() => {});
     return () => {
       live = false;
@@ -142,7 +142,7 @@ export function VideoPlayer() {
             <audio
               ref={video}
               className="ap-audio"
-              src={path ? convertFileSrc(path, "media") : undefined}
+              src={path ? fileSrc(path, "media") : undefined}
               controls
               autoPlay
               onError={() => path && setFailed(true)}
@@ -171,7 +171,7 @@ export function VideoPlayer() {
             <video
               ref={video as RefObject<HTMLVideoElement>}
               className="vp-video"
-              src={path ? convertFileSrc(path, "media") : undefined}
+              src={path ? fileSrc(path, "media") : undefined}
               controls
               autoPlay
               playsInline

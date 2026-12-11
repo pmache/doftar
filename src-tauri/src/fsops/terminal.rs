@@ -130,7 +130,7 @@ pub fn run_in_terminal(dir: String, command: String, app: Option<String>) -> Res
 /// Makes a script for Terminal to open. It runs `line`, then leaves an interactive shell.
 /// It deletes itself on start.
 pub(super) fn command_file(line: &str) -> Result<std::path::PathBuf, String> {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::compat::PermissionsExt;
     let root = crate::thumbs::cache_root().ok_or("no cache folder")?.join("run");
     fs::create_dir_all(&root).map_err(strerr)?;
     crate::cache::make_private(&root);
@@ -175,7 +175,10 @@ pub(super) fn yaml_str(s: &str) -> String {
 }
 
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+use crate::winshell as linux;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -267,7 +270,7 @@ mod linux {
 
     /// Single-quotes raw bytes for the shell, so a name that is not UTF-8 survives too.
     fn shell_quote(s: &std::ffi::OsStr) -> std::ffi::OsString {
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use crate::compat::{OsStrExt, OsStringExt};
         let mut out = vec![b'\''];
         for &b in s.as_bytes() {
             if b == b'\'' {

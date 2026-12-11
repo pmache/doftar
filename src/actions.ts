@@ -33,7 +33,7 @@ import { useUI } from "./stores/ui";
 import { currentTags, useTags, withTagAdded } from "./stores/tags";
 import { appName, currentEditors, currentTerminals, appCommand, type TerminalApp } from "./stores/terminals";
 import type { AppInfo, FileEntry, Location, OpResult, Progress, Resolutions, ShareAnchor, Step, Tag, TrashStep } from "./types";
-import { FILE_MANAGER, ON_LINUX } from "./util/platform";
+import { FILE_MANAGER, NOT_MAC, ON_WINDOWS } from "./util/platform";
 import { extOf, isDataFile, isFolder, isMarkdown, isPlainText, isPlayableAudio, isPlayableVideo, isViewerImage } from "./util/kinds";
 import { formatSize, normalizePath } from "./util/format";
 import { shotListCsv } from "./util/shotList";
@@ -188,7 +188,7 @@ export function toggleSavedSearch(s: SavedSearch) {
 
 export async function appsFor(path: string): Promise<AppInfo[]> {
   // On Linux a stalled mount can hang the mime lookup; an empty menu beats no menu at all.
-  const timeout = new Promise<AppInfo[]>((r) => setTimeout(() => r([]), ON_LINUX ? 2000 : 250));
+  const timeout = new Promise<AppInfo[]>((r) => setTimeout(() => r([]), NOT_MAC ? 2000 : 250));
   return Promise.race([api.openWithApps(path).catch(() => []), timeout]);
 }
 
@@ -212,7 +212,7 @@ export function openWith(paths: string[], app: string) {
 
 /** Asks for an application: the system chooser on macOS, the in-app one on Linux. Null when cancelled. */
 export function pickApp(): Promise<string | null> {
-  return ON_LINUX ? pickAppDialog() : api.pickApplication();
+  return NOT_MAC ? pickAppDialog() : api.pickApplication();
 }
 
 /** Opens the in-app application chooser; resolves the chosen launcher, or null when cancelled. */
@@ -637,7 +637,10 @@ export async function pasteFromHistory(entry: ClipEntry) {
 }
 
 // macOS: /Volumes/<drive>/.Trashes/<uid>. Linux: <mount>/.Trash-<uid>/files.
-const VOLUME_TRASH = ON_LINUX
+// Windows: <drive>:\$Recycle.Bin\<SID>.
+const VOLUME_TRASH = ON_WINDOWS
+  ? /^\/[A-Za-z]:\/\$Recycle\.Bin\/S-[\d-]+(?:\/|$)/i
+  : NOT_MAC
   ? /^\/(media|mnt|run\/media)\/[^/]+\/[^/]*\/?\.Trash-\d+\/files(?:\/|$)/
   : /^\/Volumes\/[^/]+\/\.Trashes\/\d+(?:\/|$)/;
 
@@ -654,7 +657,7 @@ function trashDir(): string {
   // system info. The computed default covers the brief window before that arrives.
   const reported = useAppData.getState().trashDir;
   if (reported) return reported;
-  if (!ON_LINUX) return `${useAppData.getState().home}/.Trash`;
+  if (!NOT_MAC) return `${useAppData.getState().home}/.Trash`;
   const xdg = import.meta.env?.VITE_XDG_DATA_HOME as string | undefined;
   return `${xdg && xdg.length > 0 ? xdg : `${useAppData.getState().home}/.local/share`}/Trash/files`;
 }
@@ -1179,7 +1182,7 @@ export async function putBack(paths: string[]) {
       const what = unknown.length === 1 ? `"${baseName(unknown[0])}" came` : `${unknown.length} items came`;
       const reveal = await askConfirm({
         title: "Original location unknown",
-        message: ON_LINUX
+        message: NOT_MAC
           ? `Doftar doesn't know where ${what} from. Showing ${unknown.length === 1 ? "it" : "them"} in the Trash instead.`
           : `Doftar doesn't know where ${what} from. Finder's Put Back may still be able to restore ${unknown.length === 1 ? "it" : "them"}.`,
         confirmLabel: `Reveal in ${FILE_MANAGER}`,
@@ -1520,7 +1523,7 @@ export function quickLookPaths(paths: string[]) {
 
 /** Space in a listing: Quick Look on macOS, the built-in viewer on Linux. */
 export function spacePreview(paths = activeTab()?.selection ?? []) {
-  (ON_LINUX ? previewPaths : quickLookPaths)(paths);
+  (NOT_MAC ? previewPaths : quickLookPaths)(paths);
 }
 
 export function selectAll() {

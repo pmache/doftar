@@ -75,7 +75,7 @@ pub fn read_labelled(path: &Path, label: u8) -> Vec<Tag> {
 mod sys {
     use std::ffi::{CStr, CString};
     use std::io;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     use std::path::Path;
 
     pub const TAGS: &CStr = c"com.apple.metadata:_kMDItemUserTags";
@@ -168,66 +168,26 @@ pub fn read(path: &Path) -> Vec<Tag> {
 
 #[cfg(not(target_os = "macos"))]
 mod sys {
-    use std::ffi::{CStr, CString};
     use std::io;
-    use std::os::unix::ffi::OsStrExt;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    pub const TAGS: &CStr = c"user.xdg.tags";
+    pub const TAGS: &str = "user.xdg.tags";
 
-    pub fn c_path(path: &Path) -> io::Result<CString> {
-        CString::new(path.as_os_str().as_bytes())
-            .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
+    pub fn c_path(path: &Path) -> io::Result<PathBuf> {
+        Ok(path.to_path_buf())
     }
 
     /// Returns `Ok(None)` if the item has no such attribute.
-    pub fn get(p: &CStr, name: &CStr) -> io::Result<Option<Vec<u8>>> {
-        let mut buf = vec![0u8; 1024];
-        for _ in 0..3 {
-            // SAFETY: valid C strings and a buffer of the length given.
-            let n = unsafe {
-                libc::lgetxattr(p.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
-            };
-            if n >= 0 {
-                buf.truncate(n as usize);
-                return Ok(Some(buf));
-            }
-            let err = io::Error::last_os_error();
-            match err.raw_os_error() {
-                // Linux names a missing attribute ENODATA where macOS says ENOATTR.
-                Some(libc::ENODATA) => return Ok(None),
-                Some(libc::ERANGE) => {
-                    // SAFETY: a null buffer asks for the value's size.
-                    let need = unsafe {
-                        libc::lgetxattr(p.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0)
-                    };
-                    if need < 0 {
-                        return Err(io::Error::last_os_error());
-                    }
-                    buf.resize(need as usize, 0);
-                }
-                _ => return Err(err),
-            }
-        }
-        Err(io::Error::from(io::ErrorKind::Other))
+    pub fn get(p: &Path, name: &str) -> io::Result<Option<Vec<u8>>> {
+        crate::compat::xattr::get(p, name)
     }
 
-    pub fn set(p: &CStr, name: &CStr, value: &[u8]) -> io::Result<()> {
-        // SAFETY: valid C strings and a value of the length given.
-        let rc = unsafe {
-            libc::lsetxattr(p.as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0)
-        };
-        if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    pub fn set(p: &Path, name: &str, value: &[u8]) -> io::Result<()> {
+        crate::compat::xattr::set(p, name, value)
     }
 
-    pub fn remove(p: &CStr, name: &CStr) -> io::Result<()> {
-        // SAFETY: valid C strings.
-        let rc = unsafe { libc::lremovexattr(p.as_ptr(), name.as_ptr()) };
-        if rc == 0 {
-            return Ok(());
-        }
-        let err = io::Error::last_os_error();
-        if err.raw_os_error() == Some(libc::ENODATA) { Ok(()) } else { Err(err) }
+    pub fn remove(p: &Path, name: &str) -> io::Result<()> {
+        crate::compat::xattr::remove(p, name)
     }
 }
 
@@ -451,7 +411,7 @@ fn cache() -> &'static Mutex<HashMap<String, ((i64, i64), Vec<Tag>)>> {
 const CACHE_MAX: usize = 200_000;
 
 fn ctime_of(path: &Path) -> Option<(i64, i64)> {
-    use std::os::unix::fs::MetadataExt;
+    use crate::compat::MetadataExt;
     let m = std::fs::symlink_metadata(path).ok()?;
     Some((m.ctime(), m.ctime_nsec()))
 }

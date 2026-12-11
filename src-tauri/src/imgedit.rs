@@ -969,7 +969,7 @@ mod linux_tests {
         fs::File::options().write(true).open(&p).unwrap()
             .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::UNIX_EPOCH))
             .unwrap();
-        use std::os::unix::ffi::OsStrExt;
+        use crate::compat::OsStrExt;
         let c = std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap();
         let tags = b"user.xdg.tags\0";
         assert_eq!(unsafe { libc::lsetxattr(c.as_ptr(), tags.as_ptr().cast(), "Red".as_ptr().cast(), 3, 0) }, 0);

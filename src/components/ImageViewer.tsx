@@ -4,7 +4,6 @@ import type {
   PointerEvent as ReactPointerEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowUndoRegular,
@@ -30,7 +29,7 @@ import { dur } from "../util/motion";
 import { swipeTracker } from "../util/swipe";
 import { logUiError } from "../util/uiErrors";
 import type { ImageEdit, PixelRect, ViewerOpen } from "../types";
-import { keys, ON_LINUX, os } from "../util/platform";
+import { keys, NOT_MAC, os, fileSrc } from "../util/platform";
 
 /** WebKit cannot decode these. Use a converted copy. */
 const NEEDS_COPY = new Set(["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"]);
@@ -64,7 +63,7 @@ function arrange(found: string[], order: string[] | null): string[] {
 }
 
 async function sourceFor(path: string, copy: boolean, rev = 0): Promise<string> {
-  const src = convertFileSrc(copy ? await api.viewerImage(path) : path);
+  const src = fileSrc(copy ? await api.viewerImage(path) : path);
   // A saved edit keeps the file name. A version in the URL skips the cache.
   return rev ? `${src}?v=${rev}` : src;
 }
@@ -207,7 +206,7 @@ const OPEN_ELSEWHERE = os("Open in Preview", "Open in default app");
 
 function openInPreview(path: string | null) {
   if (!path) return;
-  void (ON_LINUX ? api.openPath(path) : api.openWith([path], PREVIEW_APP)).catch(console.error);
+  void (NOT_MAC ? api.openPath(path) : api.openWith([path], PREVIEW_APP)).catch(console.error);
 }
 
 /** The viewer window page. The window starts hidden and hides on close, so an image opens fast. */

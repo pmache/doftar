@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { ON_LINUX } from "./platform";
+import { NOT_MAC } from "./platform";
 
 export type TransitionKind = "forward" | "back" | "fade" | "reveal";
 
@@ -63,7 +63,7 @@ export function runTransition(
   // than lose the motion, Linux takes the fallback: the arriving page slides or
   // fades in through the html.vt-fallback rules in global.css, and a theme reveal
   // becomes a short global color cross-fade.
-  if (ON_LINUX) return runFallback();
+  if (NOT_MAC) return runFallback();
   const doc = document as ViewTransitionDocument;
   // While the split halves move, a snapshot would draw the arriving page at rest,
   // apart from its pane. See setSplitAnimating in stores/tabs.ts.

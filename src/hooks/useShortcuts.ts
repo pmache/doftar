@@ -20,7 +20,7 @@ import {
   openNewWindow,
 } from "../actions";
 import { api } from "../ipc";
-import { ON_LINUX } from "../util/platform";
+import { NOT_MAC } from "../util/platform";
 import { uncut, useClipboard } from "../stores/clipboard";
 import { closeSplit, focusPane, paneAt, paneStore, reopenClosedTab, usePanes, useTabs } from "../stores/tabs";
 import { useSettings } from "../stores/settings";
@@ -46,7 +46,7 @@ export function useShortcuts() {
       const active = tabs.tabs.find((t) => t.id === tabs.activeId);
 
       if (e.key === "Escape") {
-        if (!ON_LINUX) void api.quicklookClose().catch(() => {});
+        if (!NOT_MAC) void api.quicklookClose().catch(() => {});
         tabs.setRenaming(null);
         if (isEditable(e.target)) return;
         // Cancel a pending cut, as Explorer does. Only an Escape with nothing else to cancel leaves split view.
@@ -92,7 +92,7 @@ export function useShortcuts() {
         return;
       }
 
-      if ((e.metaKey || (ON_LINUX && e.ctrlKey)) && e.altKey && e.code === "KeyT") {
+      if ((e.metaKey || (NOT_MAC && e.ctrlKey)) && e.altKey && e.code === "KeyT") {
         e.preventDefault();
         openTerminalHere();
         return;

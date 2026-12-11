@@ -23,7 +23,7 @@ fn is_sqlite(path: &Path) -> bool {
 /// string: SQLite must open the real name, and a non-UTF-8 name lossily collapsed
 /// here would name a file that does not exist.
 fn uri(path: &Path) -> String {
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     let mut out = String::from("file:");
     for &b in path.as_os_str().as_bytes() {
         if b.is_ascii_alphanumeric() || b"/._~-".contains(&b) {

@@ -2,7 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use crate::compat::OpenOptionsExt;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -53,20 +53,7 @@ fn entry(kind: &str, body: &str) -> String {
 }
 
 fn now() -> String {
-    let secs = unsafe { libc::time(std::ptr::null_mut()) };
-    let mut t: libc::tm = unsafe { std::mem::zeroed() };
-    if unsafe { libc::localtime_r(&secs, &mut t) }.is_null() {
-        return secs.to_string();
-    }
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-        t.tm_year + 1900,
-        t.tm_mon + 1,
-        t.tm_mday,
-        t.tm_hour,
-        t.tm_min,
-        t.tm_sec
-    )
+    crate::compat::local_time()
 }
 
 /// Runs inside the panic hook, so it must not panic.
@@ -109,8 +96,10 @@ fn recent_entries(log: &str) -> &str {
 fn os_version() -> String {
     #[cfg(target_os = "macos")]
     let raw = Command::new("/usr/bin/sw_vers").arg("-productVersion").output();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     let raw = Command::new("uname").arg("-srm").output();
+    #[cfg(windows)]
+    let raw = crate::proc::hide_window(Command::new("cmd").args(["/C", "ver"])).output();
     let v = raw
         .ok()
         .filter(|out| out.status.success())
@@ -194,7 +183,7 @@ pub fn copy_diagnostics() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::compat::PermissionsExt;
 
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("doftar-crashlog-{tag}-{}", std::process::id()));

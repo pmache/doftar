@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::fs;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::ffi::OsStringExt;
+use crate::compat::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +35,7 @@ pub fn cancel_search(webview: tauri::Webview, search_id: u64) {
     let key = job_key(&webview, search_id);
     CANCELS.cancel(key.clone());
     if let Some(&pid) = pids().locked().get(&key) {
-        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+        crate::compat::terminate(pid);
     }
 }
 

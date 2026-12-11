@@ -3,7 +3,7 @@ import { api } from "../ipc";
 import type { FavItem, PersistedStore, RecentItem, Step, TrashOrigin } from "../types";
 import { useHistory, type HistoryEntry, type SavedEntry } from "./history";
 import { useUI } from "./ui";
-import { ON_LINUX } from "../util/platform";
+import { NOT_MAC } from "../util/platform";
 
 export interface CloudDrive {
   name: string;
@@ -351,7 +351,7 @@ export const useAppData = create<AppDataStore>((set, get) => ({
     set({
       phase,
       home,
-      trashDir: info?.trashDir ?? (ON_LINUX ? null : `${home}/.Trash`),
+      trashDir: info?.trashDir ?? (NOT_MAC ? null : `${home}/.Trash`),
       pins,
       cloudDrives,
       favorites: now.favorites !== NO_FAVORITES ? now.favorites : favorites,

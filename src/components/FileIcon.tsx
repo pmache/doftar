@@ -1,14 +1,13 @@
 import { RING_STEPS, ringOf, useJobs } from "../stores/jobs";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { EASE, dur } from "../util/motion";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "../ipc";
 import { useSettings } from "../stores/settings";
 import { useFileIds } from "../stores/fileIds";
 import { folderStops, type FolderColorId } from "../util/folderColors";
 import { extColor, fileKind, isFolder, isImageExt, isQuickLookExt } from "../util/kinds";
 import type { FileEntry } from "../types";
-import { EXTERNAL_PATH } from "../util/platform";
+import { EXTERNAL_PATH, fileSrc } from "../util/platform";
 
 /**
  * The own color of this folder, if any. List entries carry their file id.
@@ -556,14 +555,14 @@ function acquireThumb(entry: FileEntry): { promise: ThumbJob["promise"]; release
       done: false,
       promise: api
         .thumbnail(entry.path, THUMB_PX, id)
-        .then((file) => convertFileSrc(file) as string | null | typeof CANCELLED)
+        .then((file) => fileSrc(file) as string | null | typeof CANCELLED)
         .catch((err) => {
           if (String(err) === "cancelled") return CANCELLED;
           transient = String(err).startsWith("transient: ");
           return !transient &&
             NATIVE_FALLBACK.has(entry.ext) &&
             entry.size <= NATIVE_FALLBACK_MAX_BYTES
-            ? convertFileSrc(entry.path)
+            ? fileSrc(entry.path)
             : null;
         })
         .then((url) => {
@@ -635,7 +634,7 @@ function useThumbnail(
       .then((file) => {
         if (!live) return;
         if (file) {
-          const u = convertFileSrc(file);
+          const u = fileSrc(file);
           remember(key, u);
           setUrl(u);
         } else {

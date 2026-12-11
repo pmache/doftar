@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/mhbsiam/doftar/releases/latest">Download for Mac</a> &middot;
   <a href="#linux-preview">Linux (preview)</a> &middot;
+  <a href="#windows-preview">Windows (preview)</a> &middot;
   <a href="https://doftar.app/">Website</a> &middot;
   <a href="docs/REFERENCE.md">Full feature list</a>
 </p>
@@ -89,6 +90,15 @@ Most features work, but it has had less testing than the Mac app.
    ```
 
 Please report problems in [Issues](https://github.com/mhbsiam/doftar/issues).
+
+### Windows (preview)
+
+This fork adds a Windows 10/11 (x64) build: a per-user installer that needs no
+admin rights, and an `.msi`. Both are built by GitHub Actions on every push
+(see the workflow's run artifacts). [WINDOWS.md](docs/WINDOWS.md) explains how
+drives, the Recycle Bin, tags and terminals map to Windows, what isn't done yet,
+and how to build it yourself. The same workflow also builds Linux `.deb`, `.rpm`
+and AppImage packages.
 
 ## Features
 

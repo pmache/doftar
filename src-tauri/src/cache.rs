@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use crate::compat::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -53,7 +53,7 @@ fn mounted_devices() -> Vec<u64> {
 #[cfg(target_os = "macos")]
 fn mount_points() -> Vec<PathBuf> {
     use std::ffi::{CStr, OsStr};
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     let n = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
     if n <= 0 {
         return Vec::new();
@@ -95,7 +95,7 @@ fn drop_unmounted_in(root: &Path, mounted: &[u64]) {
 
 /// Make `dir` readable by its owner only and exclude it from Time Machine. The cache holds copies of user files.
 pub fn make_private(dir: &Path) {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::compat::PermissionsExt;
     let _ = fs::create_dir_all(dir);
     let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
 }
@@ -106,7 +106,7 @@ pub fn exclude_from_backup(_dir: &Path) {}
 #[cfg(target_os = "macos")]
 pub fn exclude_from_backup(dir: &Path) {
     use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::compat::OsStrExt;
     let (Ok(p), Ok(name)) = (
         CString::new(dir.as_os_str().as_bytes()),
         CString::new("com.apple.metadata:com_apple_backup_excludeItem"),
