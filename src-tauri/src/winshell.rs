@@ -352,6 +352,43 @@ pub fn run(dir: &Path, command: &str, app: &str) -> Result<(), String> {
     spawn_console(&exe, &args, dir)
 }
 
+/// Ejects a drive the way Explorer's Eject command does. The shell matches the
+/// canonical verb "eject", which works in every Windows language; the menu text
+/// ("Eject", "Wysuń", "Auswerfen") does not.
+pub fn eject_drive(root: &Path) -> Result<(), String> {
+    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    };
+    // The shell wants the drive root, "E:\".
+    let mut drive = root.as_os_str().to_owned();
+    if !drive.to_string_lossy().ends_with('\\') {
+        drive.push("\\");
+    }
+    let file = wide(&drive);
+    let verb = wide(OsStr::new("eject"));
+    // SAFETY: COM is set up for this thread and released below when this call set it up.
+    // The struct is zeroed, then filled with NUL-terminated UTF-16 strings that outlive the call.
+    unsafe {
+        let com = CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        let ok = ShellExecuteExW(&mut info) != 0;
+        let err = std::io::Error::last_os_error();
+        if com >= 0 {
+            CoUninitialize();
+        }
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("couldn't eject {}: {err}", drive.to_string_lossy()))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

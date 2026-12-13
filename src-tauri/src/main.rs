@@ -30,7 +30,6 @@ mod compat;
 mod paths;
 mod openwith;
 mod pdf;
-#[cfg(not(target_os = "macos"))]
 mod proc;
 mod store;
 mod tags;
@@ -327,6 +326,7 @@ fn main() {
             tags::scan_tags,
             trash::empty_trash,
             trash::trash_dirs,
+            fsops::recycle_origins,
             trash::ensure_dir,
             trash::eject_volume,
             openwith::open_with_apps,

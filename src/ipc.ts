@@ -305,6 +305,8 @@ export const api = {
   ejectVolume: (path: string) => invoke<void>("eject_volume", { path }),
   emptyTrash: () => invoke<number>("empty_trash"),
   trashDirs: () => invoke<string[]>("trash_dirs"),
+  /** Windows: where each Recycle Bin item came from, from its `$I` record. Null elsewhere. */
+  recycleOrigins: (paths: string[]) => invoke<(string | null)[]>("recycle_origins", { paths }),
   ensureDir: (path: string) => invoke<void>("ensure_dir", { path }),
   /** Deletes the hidden copies that a replace on a network share keeps for undo. */
   discardAsides: (paths: string[]) => invoke<void>("discard_asides", { paths }),

@@ -202,7 +202,7 @@ fn worktrees(repo: &Repository) -> Vec<Worktree> {
         out.push(Worktree {
             branch: branch_of(r).0,
             current: here.as_deref() == Some(path.as_path()),
-            path: path.to_string_lossy().into_owned(),
+            path: crate::paths::encode(&path),
             main,
         });
     };
@@ -224,7 +224,7 @@ fn worktrees(repo: &Repository) -> Vec<Worktree> {
 
 pub fn overview(dir: &Path) -> Option<Overview> {
     let repo = Repository::discover(dir).ok()?;
-    let root = repo.workdir()?.canonicalize().ok()?.to_string_lossy().into_owned();
+    let root = crate::paths::encode(&repo.workdir()?.canonicalize().ok()?);
     let trees = worktrees(&repo);
 
     let mut branches = Vec::new();
@@ -465,7 +465,7 @@ pub fn repos(root: &Path) -> Vec<Repo> {
                 branch: branch_of(&repo).0,
                 local_only: repo.remotes().map_or(true, |r| r.is_empty()),
                 last_commit: repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.time().seconds()),
-                path: p.to_string_lossy().into_owned(),
+                path: crate::paths::encode(&p),
             })
         })
         .collect()

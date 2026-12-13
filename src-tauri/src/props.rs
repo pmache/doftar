@@ -196,12 +196,13 @@ fn measure(paths: &[String], cancel: &AtomicBool, mut emit: impl FnMut(&SizeProg
             continue;
         }
         // Follow a symlinked root, because the UI shows a link to a folder as a folder. Links inside the tree count as links.
-        let Ok(meta) = fs::metadata(root).or_else(|_| fs::symlink_metadata(root)) else {
+        let real = crate::paths::real(root);
+        let Ok(meta) = fs::metadata(&real).or_else(|_| fs::symlink_metadata(&real)) else {
             total.denied = true;
             continue;
         };
         let root_dev = meta.dev();
-        let mut stack = vec![(crate::paths::real(root).to_path_buf(), meta)];
+        let mut stack = vec![(real, meta)];
         while let Some((dir, meta)) = stack.pop() {
             if cancel.load(Ordering::Relaxed) {
                 total.cancelled = true;

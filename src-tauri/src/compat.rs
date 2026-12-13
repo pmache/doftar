@@ -494,6 +494,40 @@ pub fn user_sid() -> Option<String> {
     .clone()
 }
 
+/// The folders `server` shares, as Explorer lists them for `\\server`: disk shares only,
+/// without the hidden admin shares (`C$`, `ADMIN$`).
+#[cfg(windows)]
+pub fn server_shares(server: &str) -> Result<Vec<String>, String> {
+    use windows_sys::Win32::NetworkManagement::NetManagement::{NetApiBufferFree, MAX_PREFERRED_LENGTH};
+    use windows_sys::Win32::Storage::FileSystem::{NetShareEnum, SHARE_INFO_1, STYPE_DISKTREE, STYPE_MASK, STYPE_SPECIAL};
+    let name = wide(std::ffi::OsStr::new(&format!(r"\\{server}")));
+    let mut buf: *mut u8 = std::ptr::null_mut();
+    let (mut read, mut total) = (0u32, 0u32);
+    // SAFETY: `name` is NUL-terminated. On success `buf` holds `read` SHARE_INFO_1 records,
+    // whose strings are NUL-terminated, until NetApiBufferFree releases it.
+    unsafe {
+        let rc = NetShareEnum(name.as_ptr(), 1, &mut buf, MAX_PREFERRED_LENGTH, &mut read, &mut total, std::ptr::null_mut());
+        if rc != 0 {
+            if !buf.is_null() {
+                NetApiBufferFree(buf.cast());
+            }
+            return Err(format!("{} (\\\\{server})", std::io::Error::from_raw_os_error(rc as i32)));
+        }
+        let infos = std::slice::from_raw_parts(buf as *const SHARE_INFO_1, read as usize);
+        let out = infos
+            .iter()
+            .filter(|i| i.shi1_type & STYPE_MASK == STYPE_DISKTREE && i.shi1_type & STYPE_SPECIAL == 0)
+            .map(|i| {
+                let p = i.shi1_netname;
+                let n = (0..).take_while(|&k| *p.add(k) != 0).count();
+                String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
+            })
+            .collect();
+        NetApiBufferFree(buf.cast());
+        Ok(out)
+    }
+}
+
 /// Fixed and removable drive roots, `C:\` first.
 #[cfg(windows)]
 pub fn drive_roots() -> Vec<std::path::PathBuf> {

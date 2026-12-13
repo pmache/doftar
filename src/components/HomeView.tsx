@@ -31,7 +31,7 @@ import { formatDate, basename } from "../util/format";
 import { parentOf, usePaneStore, useTabs } from "../stores/tabs";
 import { useRovingFocus } from "../hooks/useRovingFocus";
 import type { FileEntry, RecentItem } from "../types";
-import { FILE_MANAGER, NOT_MAC, os } from "../util/platform";
+import { FILE_MANAGER, NOT_MAC, ON_WINDOWS, nativePath, os } from "../util/platform";
 
 function toPseudoEntry(path: string, modifiedMs: number, isDir = false): FileEntry {
   const name = basename(path);
@@ -237,7 +237,7 @@ function InfoRow(props: {
       </span>
       <span className="fname">{entry.name}</span>
       <span className="fdate">{formatDate(dateMs)}</span>
-      <span className="floc">{location}</span>
+      <span className="floc">{ON_WINDOWS && location === "/" ? "This PC" : nativePath(location)}</span>
     </div>
   );
 }

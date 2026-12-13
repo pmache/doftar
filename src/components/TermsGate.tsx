@@ -19,7 +19,8 @@ function TermsText() {
   return (
     <>
       {terms
-        .split(/\n{2,}/)
+        // A Windows checkout (git autocrlf) gives the file CRLF line endings.
+        .split(/(?:\r?\n){2,}/)
         .map((block) => block.trim())
         .filter((block) => block && !block.startsWith("# "))
         .map((block, i) =>

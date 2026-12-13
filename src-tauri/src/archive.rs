@@ -455,10 +455,19 @@ fn tar_date_span(words: &[&str]) -> Option<(usize, usize)> {
     let iso_time = |w: &str| {
         w.len() >= 5 && w.split(':').count() >= 2 && w.split(':').all(|t| t.parse::<u8>().is_ok())
     };
+    let day = |w: &str| w.parse::<u8>().is_ok_and(|n| (1..=31).contains(&n));
+    let time_or_year = |w: &str| iso_time(w) || (w.len() == 4 && w.parse::<u16>().is_ok());
+    // Windows' tar.exe ignores LC_ALL and names the month in the user's language ("gru", "déc.", "Dez").
+    // Take any word of letters there when a size comes before it and a day and a time or year after it.
+    let local_month = |i: usize| {
+        let w = words[i].trim_end_matches('.');
+        !w.is_empty()
+            && w.chars().all(char::is_alphabetic)
+            && words[i - 1].parse::<u64>().is_ok()
+            && words.get(i + 2).is_some_and(|w| time_or_year(w))
+    };
     (3..words.len().saturating_sub(2)).find_map(|i| {
-        if MONTHS.contains(&words[i])
-            && words[i + 1].parse::<u8>().is_ok_and(|n| (1..=31).contains(&n))
-        {
+        if (MONTHS.contains(&words[i]) || local_month(i)) && day(words[i + 1]) {
             Some((i, 3))
         } else if iso_date(words[i]) && iso_time(words[i + 1]) {
             Some((i, 2))
@@ -1001,6 +1010,11 @@ mod tests {
                    -rw-r--r--  0 ad user  domain users 7 Jan  3  2021 p kg/Oct 22 x\n";
         assert_eq!(parse_tar_listing(tar), Some(Declared { entries: 5, bytes: 22 }));
         assert_eq!(parse_tar_listing("-rw-r--r-- something odd\n"), None);
+        // Windows' tar.exe in a Polish or French locale.
+        let local = "drwxrwxrwx  0 0      0           0 gru 13 21:51 sub/\n\
+                     -rw-rw-rw-  0 0      0           6 déc. 13  2025 sub/b c.txt\n";
+        assert_eq!(parse_tar_listing(local), Some(Declared { entries: 2, bytes: 6 }));
+        assert_eq!(parse_tar_line("-rw-rw-rw-  0 0      0           6 déc. 13  2025 sub/b c.txt").unwrap().path, "sub/b c.txt");
         assert!(write_allowance(&Declared { entries: 1, bytes: 10 }) > 10);
         assert_eq!(write_allowance(&Declared { entries: u64::MAX, bytes: u64::MAX }), u64::MAX);
         assert_eq!(size_text(999), "999 bytes");

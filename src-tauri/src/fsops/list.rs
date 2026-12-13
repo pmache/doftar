@@ -121,6 +121,18 @@ pub(crate) fn list_dir_sync(path: &str, show_hidden: bool) -> Result<Vec<FileEnt
             })
             .collect());
     }
+    // `\\server` alone lists its shares, as Explorer does.
+    #[cfg(windows)]
+    if let Some(server) = path.strip_prefix("//").filter(|s| !s.is_empty() && !s.contains('/')) {
+        return Ok(crate::compat::server_shares(server)?
+            .into_iter()
+            .filter_map(|share| {
+                let p = std::path::PathBuf::from(format!(r"\\{server}\{share}"));
+                let meta = fs::metadata(&p).ok()?;
+                build_entry(&p, share, meta, true)
+            })
+            .collect());
+    }
     let dir = crate::paths::real(path);
     // `None` means use the per-entry path. That path also gives the error for unreadable folders.
     #[cfg(target_os = "macos")]
@@ -142,6 +154,8 @@ pub(crate) fn list_dir_sync(path: &str, show_hidden: bool) -> Result<Vec<FileEnt
             entries
         }
     };
+    #[cfg(windows)]
+    super::delete::name_recycled(&crate::paths::real(path), &mut entries);
     entries.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase()));
     Ok(entries)
 }

@@ -39,6 +39,59 @@ pub(crate) fn recycle_origin(record: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&utf16[..end]))
 }
 
+/// True for a `$Recycle.Bin\<SID>` folder.
+#[cfg(windows)]
+fn is_recycle_bin(dir: &Path) -> bool {
+    dir.parent().and_then(Path::file_name).is_some_and(|n| n.eq_ignore_ascii_case("$Recycle.Bin"))
+}
+
+/// Where the Recycle Bin item `$R<id>` came from, read from its `$I<id>` record.
+#[cfg(windows)]
+fn recycled_from(item: &Path) -> Option<String> {
+    let id = item.file_name()?.to_str()?.strip_prefix("$R")?;
+    recycle_origin(&fs::read(item.with_file_name(format!("$I{id}"))).ok()?)
+}
+
+/// A Recycle Bin listing shows each item under the name it had, as Explorer does,
+/// and leaves out the `$I` records. The path stays the `$R` item, so actions act on it.
+#[cfg(windows)]
+pub(crate) fn name_recycled(dir: &Path, entries: &mut Vec<FileEntry>) {
+    if !is_recycle_bin(dir) {
+        return;
+    }
+    entries.retain(|e| !e.name.starts_with("$I"));
+    for e in entries.iter_mut() {
+        let item = crate::paths::real(&e.path);
+        if let Some(name) = recycled_from(&item).as_deref().and_then(|o| Path::new(o).file_name()) {
+            e.name = name.to_string_lossy().into_owned();
+        }
+    }
+}
+
+/// Where each Recycle Bin item came from, for Put Back of items Doftar did not trash.
+/// `None` for anything else, and on other systems, whose Trash Doftar records itself.
+#[tauri::command(async)]
+pub fn recycle_origins(paths: Vec<String>) -> Vec<Option<String>> {
+    #[cfg(windows)]
+    {
+        paths
+        .iter()
+        .map(|p| {
+            let item = crate::paths::real(p);
+            let bin = item.parent()?;
+            if !is_recycle_bin(bin) {
+                return None;
+            }
+            recycled_from(&item).map(|o| crate::paths::encode(Path::new(&o)))
+        })
+        .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        vec![None; paths.len()]
+    }
+}
+
 /// The Recycle Bin keeps `$R<id>` (the item) beside `$I<id>` (where it came from).
 /// The newest record naming `src` on its drive tells where it landed.
 #[cfg(windows)]

@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "scan_tags",
     "empty_trash",
     "trash_dirs",
+    "recycle_origins",
     "ensure_dir",
     "eject_volume",
     "open_with_apps",
