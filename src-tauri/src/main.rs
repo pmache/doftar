@@ -30,8 +30,6 @@ mod compat;
 mod paths;
 mod openwith;
 mod pdf;
-// macOS uses only hide_window (from archive.rs); run() serves Linux and Windows.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod proc;
 mod store;
 mod tags;
@@ -328,6 +326,7 @@ fn main() {
             tags::scan_tags,
             trash::empty_trash,
             trash::trash_dirs,
+            fsops::recycle_origins,
             trash::ensure_dir,
             trash::eject_volume,
             openwith::open_with_apps,

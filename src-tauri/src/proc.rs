@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 /// Runs `cmd` capturing its output, killing it after `limit`. A kill shows up as a
 /// non-zero status, so the usual success checks see the failure. Spawn errors still
 /// return Err, so a missing binary keeps reporting itself.
+// Only Linux needs the kill timeout; hide_window is used everywhere.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn run(cmd: &mut Command, limit: Duration) -> std::io::Result<Output> {
     let mut child = cmd
         .stdin(Stdio::null())

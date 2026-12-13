@@ -1124,7 +1124,10 @@ function askConfirm(spec: { title: string; message: string; confirmLabel: string
 export async function putBack(paths: string[]) {
   const appdata = useAppData.getState();
   const ids = await api.itemIds(paths).catch(() => null);
-  const origins = paths.map((p, i) => originOf(p, ids?.[i] ?? null, appdata.trashOrigins));
+  const recorded = paths.map((p, i) => originOf(p, ids?.[i] ?? null, appdata.trashOrigins));
+  // Items put in the Recycle Bin by Explorer or other apps: Windows keeps their origin itself.
+  const recycled = recorded.some((o) => !o) ? await api.recycleOrigins(paths).catch(() => null) : null;
+  const origins = recorded.map((o, i) => o ?? recycled?.[i] ?? null);
   const unknown = paths.filter((_, i) => !origins[i]);
   const steps: Step[] = paths.flatMap((p, i) => {
     const to = origins[i];

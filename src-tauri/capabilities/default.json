@@ -99,6 +99,7 @@
     "allow-scan-tags",
     "allow-empty-trash",
     "allow-trash-dirs",
+    "allow-recycle-origins",
     "allow-ensure-dir",
     "allow-discard-asides",
     "allow-eject-volume",

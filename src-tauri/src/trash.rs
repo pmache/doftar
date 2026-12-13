@@ -375,19 +375,7 @@ fn eject(path: &Path) -> Result<(), String> {
 /// Windows ejects a removable drive through the shell's Eject verb, as Explorer does.
 #[cfg(windows)]
 fn eject(path: &Path) -> Result<(), String> {
-    let drive = path.to_string_lossy().trim_end_matches('\\').to_string();
-    let script = format!(
-        "(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{}').InvokeVerb('Eject')",
-        drive.replace('\'', "''")
-    );
-    let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    crate::proc::hide_window(&mut cmd);
-    match crate::proc::run(&mut cmd, std::time::Duration::from_secs(60)) {
-        Ok(out) if out.status.success() => Ok(()),
-        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
-        Err(e) => Err(e.to_string()),
-    }
+    crate::winshell::eject_drive(path)
 }
 
 /// `gio mount -u` unmounts udisks2/GIO mounts (USB sticks under /media, /run/media).
