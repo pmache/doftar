@@ -30,7 +30,8 @@ mod compat;
 mod paths;
 mod openwith;
 mod pdf;
-#[cfg(not(target_os = "macos"))]
+// macOS uses only hide_window (from archive.rs); run() serves Linux and Windows.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod proc;
 mod store;
 mod tags;

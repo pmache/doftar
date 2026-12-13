@@ -303,7 +303,7 @@ impl<'a> Scan<'a> {
             || self.heap.peek().is_some_and(|Reverse((min, _, _))| size > *min);
         if !in_app && size > 0 && beats {
             self.heap
-                .push(Reverse((size, crate::paths::encode(&path), mtime_ms(m))));
+                .push(Reverse((size, crate::paths::encode(path), mtime_ms(m))));
             if self.heap.len() > TOP_FILES {
                 self.heap.pop();
             }
@@ -322,7 +322,7 @@ impl<'a> Scan<'a> {
             (DevFolderScope::Open, Some(kind)) | (DevFolderScope::Conda, Some(kind @ CONDA_ENV)) => {
                 // A full map cannot size it.
                 if node != parent {
-                    self.dev_folders.push((crate::paths::encode(&path), kind));
+                    self.dev_folders.push((crate::paths::encode(path), kind));
                 }
                 DevFolderScope::Taken
             }
