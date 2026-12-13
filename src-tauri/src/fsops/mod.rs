@@ -66,7 +66,13 @@ pub(crate) fn has_hidden_flag(meta: &fs::Metadata) -> bool {
         use std::os::macos::fs::MetadataExt as _;
         meta.st_flags() & UF_HIDDEN != 0
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        // FILE_ATTRIBUTE_HIDDEN: what Explorer hides ($Recycle.Bin, ProgramData, AppData…).
+        use std::os::windows::fs::MetadataExt as _;
+        meta.file_attributes() & 0x2 != 0
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = meta;
         false

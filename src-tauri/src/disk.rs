@@ -303,7 +303,7 @@ impl<'a> Scan<'a> {
             || self.heap.peek().is_some_and(|Reverse((min, _, _))| size > *min);
         if !in_app && size > 0 && beats {
             self.heap
-                .push(Reverse((size, path.to_string_lossy().into_owned(), mtime_ms(m))));
+                .push(Reverse((size, crate::paths::encode(&path), mtime_ms(m))));
             if self.heap.len() > TOP_FILES {
                 self.heap.pop();
             }
@@ -322,7 +322,7 @@ impl<'a> Scan<'a> {
             (DevFolderScope::Open, Some(kind)) | (DevFolderScope::Conda, Some(kind @ CONDA_ENV)) => {
                 // A full map cannot size it.
                 if node != parent {
-                    self.dev_folders.push((path.to_string_lossy().into_owned(), kind));
+                    self.dev_folders.push((crate::paths::encode(&path), kind));
                 }
                 DevFolderScope::Taken
             }
@@ -371,7 +371,7 @@ impl<'a> Scan<'a> {
                     }
                 } else {
                     if !in_app && at != 0 && item.file_name() == ".git" && is_worktree_link(&m, &path) {
-                        self.dev_folders.push((dir.to_string_lossy().into_owned(), WORKTREE));
+                        self.dev_folders.push((crate::paths::encode(&dir), WORKTREE));
                     }
                     self.add_file(&m, &path, in_app, at);
                 }
@@ -381,7 +381,7 @@ impl<'a> Scan<'a> {
                 (self.emit)(&ScanProgress {
                     bytes: self.bytes,
                     files: self.files,
-                    current: dir.to_string_lossy().into_owned(),
+                    current: crate::paths::encode(&dir),
                 });
             }
         }
@@ -445,7 +445,7 @@ impl SizeTree {
             kids.sort_by_key(|&k| Reverse(nodes[k as usize].bytes));
             nodes[i].children = kids;
         }
-        SizeTree { root: root.to_string_lossy().into_owned(), nodes }
+        SizeTree { root: crate::paths::encode(root), nodes }
     }
 
     fn find(&self, path: &str) -> Option<usize> {
@@ -644,7 +644,7 @@ fn scan(
             }
             folders.push(FolderUse {
                 name: item.file_name().to_string_lossy().into_owned(),
-                path: path.to_string_lossy().into_owned(),
+                path: crate::paths::encode(&path),
                 bytes: s.bytes - before,
                 is_dir: true,
             });
@@ -659,7 +659,7 @@ fn scan(
     if loose > 0 {
         folders.push(FolderUse {
             name: "Files in this folder".into(),
-            path: root.to_string_lossy().into_owned(),
+            path: crate::paths::encode(root),
             bytes: loose,
             is_dir: false,
         });
@@ -708,7 +708,7 @@ fn scan(
     });
 
     let report = DiskReport {
-        root: root.to_string_lossy().into_owned(),
+        root: crate::paths::encode(root),
         total_bytes: s.bytes,
         total_files: s.files,
         folders,

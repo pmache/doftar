@@ -94,8 +94,8 @@ fn read_place(dir: &Path) -> Vec<Skill> {
             let linked = fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
             Some(Skill {
                 name: name.unwrap_or_else(|| e.file_name().to_string_lossy().into_owned()),
-                real: fs::canonicalize(&path).ok()?.to_string_lossy().into_owned(),
-                path: path.to_string_lossy().into_owned(),
+                real: crate::paths::encode(&fs::canonicalize(&path).ok()?),
+                path: crate::paths::encode(&path),
                 description,
                 linked,
             })
@@ -117,7 +117,7 @@ pub async fn list_skills() -> Result<Vec<SkillPlace>, String> {
                 id,
                 label,
                 skills: read_place(&dir),
-                dir: dir.to_string_lossy().into_owned(),
+                dir: crate::paths::encode(&dir),
             })
             .collect()
     })
@@ -152,7 +152,7 @@ pub async fn create_skill(place: String, name: String) -> Result<String, String>
             "---\nname: {name}\ndescription: What this skill does and when to use it.\n---\n\n# {name}\n\nInstructions for the agent go here.\n"
         );
         fs::write(&file, body).map_err(|e| e.to_string())?;
-        Ok(file.to_string_lossy().into_owned())
+        Ok(crate::paths::encode(&file))
     })
     .await?
 }
